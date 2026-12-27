@@ -5,7 +5,7 @@ Slang2STEM lets students explain core STEM concepts out loud in everyday languag
 ## Features
 
 - **Voice Recorder (`/`)**: One-tap `MediaRecorder` capture (`audio/webm` with Safari `audio/mp4` fallback), `32 kbps` bitrate target, 90-second auto-stop, 4 MB upload guard, live timer, and audio preview.
-- **Honest AI Grading (`/api/grade`)**: Uses `@google/genai` (`gemini-3.8-flash`, `ThinkingLevel.LOW`, 30s timeout) with strict structured JSON output, prompt-injection guardrails, exact-quote checkpoint verification, deterministic `conceptScore` calculation, and `keyTerms`-based `examReadinessScore`.
+- **Honest AI Grading (`/api/grade`)**: Uses `@google/genai` (`gemini-3.6-flash` with automatic `gemini-3.5-flash-lite` fallback, `ThinkingLevel.MINIMAL`, 18s timeout per attempt) with strict structured JSON output, prompt-injection guardrails, exact-quote checkpoint verification, deterministic `conceptScore` calculation, and `keyTerms`-based `examReadinessScore`.
 - **Feedback & Slang-to-Exam Bridge**: Side-by-side **Concept Mastery** vs. **Exam Readiness** rings, phrase-to-textbook bridge cards, expandable atomic concept checklist, and an **Exam-Ready Answer** with browser `speechSynthesis` playback.
 - **Teacher Diagnostic Matrix (`/teacher`)**: Recharts `ScatterChart` (Exam Readiness vs. Concept Mastery) with 4 labeled quadrants, highlighted **Strong Science, Needs Vocabulary** zone, topic filters, deterministic overlap jitter, and 8 pre-seeded demo submissions stored in `localStorage` alongside live student submissions.
 - **Light / Dark Mode**: Optional theme toggle with pre-paint preference initialization.

@@ -12,7 +12,10 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024; // 4 MB limit (safely under Vercel's 4.5 MB body limit)
-const GRADING_TIMEOUT_MS = 30_000; // 30 seconds
+const ATTEMPT_TIMEOUT_MS = 18_000; // 18 seconds per model attempt
+const PRIMARY_MODEL = "gemini-3.6-flash";
+const FALLBACK_MODEL = "gemini-3.5-flash-lite";
+const MODEL_CANDIDATES = [PRIMARY_MODEL, FALLBACK_MODEL] as const;
 
 const GRADE_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -135,12 +138,40 @@ function getErrorStatus(err: unknown): number | undefined {
   return undefined;
 }
 
-function isAbortOrTimeoutError(err: unknown, signal: AbortSignal): boolean {
-  if (signal.aborted) return true;
+function isAbortOrTimeoutError(
+  err: unknown,
+  signal: AbortSignal,
+  status: number | undefined,
+): boolean {
+  if (signal.aborted === true) return true;
+  if (status === 400 || status === 401 || status === 403 || status === 404) {
+    return false;
+  }
+  if (status === 504) return true;
   if (err instanceof Error && err.name === "AbortError") return true;
   if (err instanceof Error) {
     const msg = err.message.toLowerCase();
-    return msg.includes("timeout") || msg.includes("deadline_exceeded");
+    return (
+      msg.includes("deadline_exceeded") ||
+      msg.includes("timed out") ||
+      msg.includes("timeout")
+    );
+  }
+  return false;
+}
+
+function isRateLimitedError(err: unknown, status: number | undefined): boolean {
+  if (status === 429) return true;
+  if (err instanceof Error) {
+    return err.message.toLowerCase().includes("resource_exhausted");
+  }
+  return false;
+}
+
+function isUnavailableError(err: unknown, status: number | undefined): boolean {
+  if (status === 503) return true;
+  if (err instanceof Error) {
+    return err.message.toLowerCase().includes("unavailable");
   }
   return false;
 }
@@ -276,7 +307,7 @@ function normalizeCheckpoints(
 }
 
 export async function POST(request: Request) {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     return Response.json(
       { error: "Server is missing GEMINI_API_KEY configuration." },
@@ -331,130 +362,129 @@ export async function POST(request: Request) {
   const base64Audio = Buffer.from(arrayBuffer).toString("base64");
 
   const ai = new GoogleGenAI({ apiKey });
+  const promptText = buildGradingPrompt(
+    question.subject,
+    question.title,
+    question.prompt,
+    question.atomicConcepts,
+    question.keyTerms,
+    question.modelAnswer,
+  );
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => {
-    controller.abort();
-  }, GRADING_TIMEOUT_MS);
+  let rawText: string | undefined;
+  let lastError: unknown;
+  let lastModel: string = PRIMARY_MODEL;
+  let lastStatus: number | undefined;
+  let lastTimedOut = false;
 
-  try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3.8-flash",
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              inlineData: {
-                data: base64Audio,
-                mimeType,
-              },
-            },
-            {
-              text: buildGradingPrompt(
-                question.subject,
-                question.title,
-                question.prompt,
-                question.atomicConcepts,
-                question.keyTerms,
-                question.modelAnswer,
-              ),
-            },
-          ],
-        },
-      ],
-      config: {
-        abortSignal: controller.signal,
-        systemInstruction: GRADER_SYSTEM_INSTRUCTION,
-        responseMimeType: "application/json",
-        responseSchema: GRADE_RESPONSE_SCHEMA,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.LOW,
-        },
-      },
-    });
+  for (let i = 0; i < MODEL_CANDIDATES.length; i += 1) {
+    const model = MODEL_CANDIDATES[i];
+    const hasFallback = i < MODEL_CANDIDATES.length - 1;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => {
+      controller.abort();
+    }, ATTEMPT_TIMEOUT_MS);
 
-    const rawText = response.text;
-    if (!rawText) {
-      return Response.json(
-        { error: "Gemini returned an empty grading response." },
-        { status: 502 },
-      );
-    }
-
-    let parsed: GradeResult;
     try {
-      parsed = JSON.parse(rawText) as GradeResult;
-    } catch {
-      return Response.json(
-        { error: "Failed to parse structured JSON response from Gemini." },
-        { status: 502 },
-      );
+      const response = await ai.models.generateContent({
+        model,
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                inlineData: {
+                  data: base64Audio,
+                  mimeType,
+                },
+              },
+              {
+                text: promptText,
+              },
+            ],
+          },
+        ],
+        config: {
+          abortSignal: controller.signal,
+          systemInstruction: GRADER_SYSTEM_INSTRUCTION,
+          responseMimeType: "application/json",
+          responseSchema: GRADE_RESPONSE_SCHEMA,
+          thinkingConfig: {
+            thinkingLevel: ThinkingLevel.MINIMAL,
+          },
+        },
+      });
+
+      rawText = response.text;
+      lastError = undefined;
+      break;
+    } catch (err) {
+      const status = getErrorStatus(err);
+      const timedOut = isAbortOrTimeoutError(err, controller.signal, status);
+      const rateLimited = isRateLimitedError(err, status);
+      const unavailable = isUnavailableError(err, status);
+
+      lastError = err;
+      lastModel = model;
+      lastStatus = status;
+      lastTimedOut = timedOut;
+
+      console.error("[/api/grade] Gemini error:", {
+        model,
+        status,
+        name: err instanceof Error ? err.name : undefined,
+        message: err instanceof Error ? err.message : String(err),
+      });
+
+      if (hasFallback && (timedOut || rateLimited || unavailable)) {
+        continue;
+      }
+      break;
+    } finally {
+      clearTimeout(timeoutId);
     }
+  }
 
-    const transcript =
-      typeof parsed.transcript === "string" ? parsed.transcript.trim() : "";
-    const hasTranscript = transcript.length > 0;
-
-    const checkpoints = normalizeCheckpoints(
-      question.atomicConcepts,
-      parsed.checkpoints,
-      hasTranscript,
-    );
-    const passedCount = checkpoints.filter((c) => c.passed).length;
-    const conceptScore = Math.round(
-      (passedCount / question.atomicConcepts.length) * 100,
-    );
-    const examReadinessScore = hasTranscript
-      ? clampScore(parsed.examReadinessScore)
-      : 0;
-
-    const result: GradeResult = {
-      transcript,
-      detectedStyle:
-        typeof parsed.detectedStyle === "string" && parsed.detectedStyle.trim()
-          ? parsed.detectedStyle.trim()
-          : hasTranscript
-            ? "Casual English"
-            : "No Speech",
-      conceptScore,
-      examReadinessScore,
-      checkpoints,
-      slangToExamBridge:
-        hasTranscript && Array.isArray(parsed.slangToExamBridge)
-          ? parsed.slangToExamBridge
-          : [],
-      polishedAnswer:
-        typeof parsed.polishedAnswer === "string" ? parsed.polishedAnswer : "",
-      encouragement:
-        typeof parsed.encouragement === "string" ? parsed.encouragement : "",
-    };
-
-    return Response.json(result, { status: 200 });
-  } catch (err) {
-    console.error("Error in /api/grade:", err);
-
-    const status = getErrorStatus(err);
-    const message = err instanceof Error ? err.message.toLowerCase() : "";
-
-    if (isAbortOrTimeoutError(err, controller.signal) || status === 504) {
+  if (lastError !== undefined && rawText === undefined) {
+    if (lastTimedOut) {
       return Response.json(
-        { error: "Grading timed out — try a shorter recording" },
+        { error: "Grading timed out — please try again" },
         { status: 504 },
       );
     }
 
-    if (status === 429 || message.includes("resource_exhausted")) {
+    if (isRateLimitedError(lastError, lastStatus)) {
       return Response.json(
         { error: "High demand right now — please try again in a few seconds" },
         { status: 429 },
       );
     }
 
-    if (status === 503 || message.includes("unavailable")) {
+    if (isUnavailableError(lastError, lastStatus)) {
       return Response.json(
         { error: "AI grader is temporarily busy — please retry" },
         { status: 503 },
+      );
+    }
+
+    if (lastStatus === 401 || lastStatus === 403) {
+      return Response.json(
+        { error: "Gemini API key was rejected or lacks permission." },
+        { status: lastStatus },
+      );
+    }
+
+    if (lastStatus === 404) {
+      return Response.json(
+        { error: `Gemini model '${lastModel}' was not found.` },
+        { status: 404 },
+      );
+    }
+
+    if (lastStatus === 400) {
+      return Response.json(
+        { error: "Gemini rejected the grading request or audio format." },
+        { status: 400 },
       );
     }
 
@@ -462,7 +492,62 @@ export async function POST(request: Request) {
       { error: "Failed to grade audio explanation with Gemini." },
       { status: 500 },
     );
-  } finally {
-    clearTimeout(timeoutId);
   }
+
+  if (!rawText) {
+    return Response.json(
+      { error: "Gemini returned an empty grading response." },
+      { status: 502 },
+    );
+  }
+
+  let parsed: GradeResult;
+  try {
+    parsed = JSON.parse(rawText) as GradeResult;
+  } catch {
+    return Response.json(
+      { error: "Failed to parse structured JSON response from Gemini." },
+      { status: 502 },
+    );
+  }
+
+  const transcript =
+    typeof parsed.transcript === "string" ? parsed.transcript.trim() : "";
+  const hasTranscript = transcript.length > 0;
+
+  const checkpoints = normalizeCheckpoints(
+    question.atomicConcepts,
+    parsed.checkpoints,
+    hasTranscript,
+  );
+  const passedCount = checkpoints.filter((c) => c.passed).length;
+  const conceptScore = Math.round(
+    (passedCount / question.atomicConcepts.length) * 100,
+  );
+  const examReadinessScore = hasTranscript
+    ? clampScore(parsed.examReadinessScore)
+    : 0;
+
+  const result: GradeResult = {
+    transcript,
+    detectedStyle:
+      typeof parsed.detectedStyle === "string" && parsed.detectedStyle.trim()
+        ? parsed.detectedStyle.trim()
+        : hasTranscript
+          ? "Casual English"
+          : "No Speech",
+    conceptScore,
+    examReadinessScore,
+    checkpoints,
+    slangToExamBridge:
+      hasTranscript && Array.isArray(parsed.slangToExamBridge)
+        ? parsed.slangToExamBridge
+        : [],
+    polishedAnswer:
+      typeof parsed.polishedAnswer === "string" ? parsed.polishedAnswer : "",
+    encouragement:
+      typeof parsed.encouragement === "string" ? parsed.encouragement : "",
+  };
+
+  return Response.json(result, { status: 200 });
 }
