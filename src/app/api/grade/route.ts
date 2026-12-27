@@ -1,8 +1,15 @@
-import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import {
+  ApiError,
+  GoogleGenAI,
+  ThinkingLevel,
+  Type,
+  type Schema,
+} from "@google/genai";
 import { STEM_QUESTIONS } from "@/data/questions";
 import type { GradeResult } from "@/types/grade";
 
-const MAX_AUDIO_BYTES = 20 * 1024 * 1024; // 20 MB inline limit
+const MAX_AUDIO_BYTES = 4 * 1024 * 1024; // 4 MB limit (safely under Vercel's 4.5 MB body limit)
+const GRADING_TIMEOUT_MS = 30_000; // 30 seconds
 
 const GRADE_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -105,13 +112,34 @@ const GRADE_RESPONSE_SCHEMA: Schema = {
 
 function normalizeAudioMimeType(rawMime: string): string {
   const base = rawMime.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (base === "audio/m4a" || base === "audio/x-m4a") {
-    return "audio/mp4";
+  if (base === "audio/mp4" || base === "audio/m4a" || base === "audio/x-m4a") {
+    return "audio/m4a";
   }
   if (base.startsWith("audio/")) {
     return base;
   }
   return "audio/webm";
+}
+
+function getErrorStatus(err: unknown): number | undefined {
+  if (err instanceof ApiError && typeof err.status === "number") {
+    return err.status;
+  }
+  if (err && typeof err === "object" && "status" in err) {
+    const status = (err as { status?: unknown }).status;
+    if (typeof status === "number") return status;
+  }
+  return undefined;
+}
+
+function isAbortOrTimeoutError(err: unknown, signal: AbortSignal): boolean {
+  if (signal.aborted) return true;
+  if (err instanceof Error && err.name === "AbortError") return true;
+  if (err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    return msg.includes("timeout") || msg.includes("deadline_exceeded");
+  }
+  return false;
 }
 
 function clampScore(value: number): number {
@@ -185,7 +213,7 @@ export async function POST(request: Request) {
 
   if (audio.size > MAX_AUDIO_BYTES) {
     return Response.json(
-      { error: "Audio file is too large. Please keep recordings under 20 MB." },
+      { error: "Audio file is too large. Please keep recordings under 4 MB." },
       { status: 413 },
     );
   }
@@ -211,9 +239,14 @@ export async function POST(request: Request) {
 
   const ai = new GoogleGenAI({ apiKey });
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => {
+    controller.abort();
+  }, GRADING_TIMEOUT_MS);
+
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.8-flash",
       contents: [
         {
           role: "user",
@@ -237,9 +270,12 @@ export async function POST(request: Request) {
         },
       ],
       config: {
+        abortSignal: controller.signal,
         responseMimeType: "application/json",
         responseSchema: GRADE_RESPONSE_SCHEMA,
-        temperature: 0.2,
+        thinkingConfig: {
+          thinkingLevel: ThinkingLevel.LOW,
+        },
       },
     });
 
@@ -291,9 +327,36 @@ export async function POST(request: Request) {
     return Response.json(result, { status: 200 });
   } catch (err) {
     console.error("Error in /api/grade:", err);
+
+    const status = getErrorStatus(err);
+    const message = err instanceof Error ? err.message.toLowerCase() : "";
+
+    if (isAbortOrTimeoutError(err, controller.signal) || status === 504) {
+      return Response.json(
+        { error: "Grading timed out — try a shorter recording" },
+        { status: 504 },
+      );
+    }
+
+    if (status === 429 || message.includes("resource_exhausted")) {
+      return Response.json(
+        { error: "High demand right now — please try again in a few seconds" },
+        { status: 429 },
+      );
+    }
+
+    if (status === 503 || message.includes("unavailable")) {
+      return Response.json(
+        { error: "AI grader is temporarily busy — please retry" },
+        { status: 503 },
+      );
+    }
+
     return Response.json(
       { error: "Failed to grade audio explanation with Gemini." },
       { status: 500 },
     );
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
