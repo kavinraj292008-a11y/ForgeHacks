@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Slang2STEM
 
-## Getting Started
+Slang2STEM lets students explain core STEM concepts out loud in everyday language, slang, Tanglish, or Hinglish—separating **conceptual intuition** from **formal exam vocabulary**.
 
-First, run the development server:
+## Features
+
+- **Voice Recorder (`/`)**: One-tap `MediaRecorder` capture (`audio/webm` with Safari `audio/mp4` fallback), `32 kbps` bitrate target, 90-second auto-stop, 4 MB upload guard, live timer, and audio preview.
+- **Honest AI Grading (`/api/grade`)**: Uses `@google/genai` (`gemini-3.8-flash`, `ThinkingLevel.LOW`, 30s timeout) with strict structured JSON output, prompt-injection guardrails, exact-quote checkpoint verification, deterministic `conceptScore` calculation, and `keyTerms`-based `examReadinessScore`.
+- **Feedback & Slang-to-Exam Bridge**: Side-by-side **Concept Mastery** vs. **Exam Readiness** rings, phrase-to-textbook bridge cards, expandable atomic concept checklist, and an **Exam-Ready Answer** with browser `speechSynthesis` playback.
+- **Teacher Diagnostic Matrix (`/teacher`)**: Recharts `ScatterChart` (Exam Readiness vs. Concept Mastery) with 4 labeled quadrants, highlighted **Strong Science, Needs Vocabulary** zone, topic filters, deterministic overlap jitter, and 8 pre-seeded demo submissions stored in `localStorage` alongside live student submissions.
+- **Light / Dark Mode**: Optional theme toggle with pre-paint preference initialization.
+
+## Topics Included
+
+1. **Osmosis** (Biology)
+2. **Newton's Third Law** (Physics)
+3. **Recursion** (Computer Science)
+
+## Local Setup
+
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Copy `.env.example` to `.env.local` and add your Gemini API key:
+   ```bash
+   GEMINI_API_KEY=your_gemini_api_key_here
+   ```
+3. Run the development server:
+   ```bash
+   npm run dev
+   ```
+4. Open [http://localhost:3000](http://localhost:3000) for the student view and [http://localhost:3000/teacher](http://localhost:3000/teacher) for the teacher dashboard.
+
+## Verification
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run typecheck
+npm run lint
+npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Deploy to Vercel
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Push the repository to GitHub/GitLab/Bitbucket (confirm `.env.local` is not committed).
+2. Import the project in Vercel.
+3. Add the environment variable:
+   - `GEMINI_API_KEY` — your Gemini API key (configured for Production and Preview).
+4. Deploy. The `/api/grade` route runs on the Node.js runtime with `maxDuration = 60` and a 4 MB audio limit to stay safely under Vercel's 4.5 MB request body limit.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+> **Note:** Student submissions shown on `/teacher` are stored in browser `localStorage` per device (pre-seeded with 8 demo students). For shared classroom persistence across devices, wire `src/lib/submissions.ts` to a database.

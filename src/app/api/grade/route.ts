@@ -8,6 +8,9 @@ import {
 import { STEM_QUESTIONS } from "@/data/questions";
 import type { GradeCheckpoint, GradeResult } from "@/types/grade";
 
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024; // 4 MB limit (safely under Vercel's 4.5 MB body limit)
 const GRADING_TIMEOUT_MS = 30_000; // 30 seconds
 
