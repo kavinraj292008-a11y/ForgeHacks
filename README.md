@@ -40,12 +40,3 @@ npm run lint
 npm run build
 ```
 
-## Deploy to Vercel
-
-1. Push the repository to GitHub/GitLab/Bitbucket (confirm `.env.local` is not committed).
-2. Import the project in Vercel.
-3. Add the environment variable:
-   - `GEMINI_API_KEY` — your Gemini API key (configured for Production and Preview).
-4. Deploy. The `/api/grade` route runs on the Node.js runtime with `maxDuration = 60` and a 4 MB audio limit to stay safely under Vercel's 4.5 MB request body limit.
-
-> **Note:** Student submissions shown on `/teacher` are stored in browser `localStorage` per device (pre-seeded with 8 demo students). For shared classroom persistence across devices, wire `src/lib/submissions.ts` to a database.
