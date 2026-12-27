@@ -50,6 +50,41 @@ const QUADRANT_BADGE_CLASS: Record<QuadrantKey, string> = {
     "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300",
 };
 
+interface PlotSubmission extends StudentSubmission {
+  plotExamReadiness: number;
+  plotConceptScore: number;
+}
+
+function hashToUnitInterval(input: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return ((hash >>> 0) % 1000) / 1000;
+}
+
+function jitterWithinQuadrant(score: number, id: string, salt: string): number {
+  const offset = (hashToUnitInterval(`${id}:${salt}`) * 2 - 1) * 1.5;
+  const raw = score + offset;
+  if (score >= 50) {
+    return Math.max(50.5, Math.min(99.5, raw));
+  }
+  return Math.max(0.5, Math.min(49.5, raw));
+}
+
+function toPlotPoint(entry: StudentSubmission): PlotSubmission {
+  return {
+    ...entry,
+    plotExamReadiness: jitterWithinQuadrant(
+      entry.examReadinessScore,
+      entry.id,
+      "x",
+    ),
+    plotConceptScore: jitterWithinQuadrant(entry.conceptScore, entry.id, "y"),
+  };
+}
+
 interface CustomTooltipProps {
   active?: boolean;
   payload?: Array<{ payload?: StudentSubmission }>;
@@ -136,11 +171,11 @@ export function TeacherDashboard({ questions }: TeacherDashboardProps) {
   }, [submissions, topicFilter]);
 
   const mockPoints = useMemo(
-    () => filtered.filter((entry) => Boolean(entry.isMock)),
+    () => filtered.filter((entry) => Boolean(entry.isMock)).map(toPlotPoint),
     [filtered],
   );
   const livePoints = useMemo(
-    () => filtered.filter((entry) => !entry.isMock),
+    () => filtered.filter((entry) => !entry.isMock).map(toPlotPoint),
     [filtered],
   );
 
@@ -462,7 +497,7 @@ export function TeacherDashboard({ questions }: TeacherDashboardProps) {
 
                   <XAxis
                     type="number"
-                    dataKey="examReadinessScore"
+                    dataKey="plotExamReadiness"
                     name="Exam Readiness"
                     domain={[0, 100]}
                     ticks={[0, 25, 50, 75, 100]}
@@ -481,7 +516,7 @@ export function TeacherDashboard({ questions }: TeacherDashboardProps) {
 
                   <YAxis
                     type="number"
-                    dataKey="conceptScore"
+                    dataKey="plotConceptScore"
                     name="Concept Mastery"
                     domain={[0, 100]}
                     ticks={[0, 25, 50, 75, 100]}

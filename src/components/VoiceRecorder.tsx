@@ -13,6 +13,10 @@ import {
 
 type RecorderState = "idle" | "recording" | "recorded" | "submitting" | "graded";
 
+const MAX_RECORDING_SECONDS = 90;
+const MAX_AUDIO_BYTES = 4 * 1024 * 1024; // 4 MB upload limit
+const TARGET_AUDIO_BITRATE = 32_000; // 32 kbps keeps 90s well under 1 MB
+
 export interface VoiceRecorderProps {
   questionId: string;
   questionTitle?: string;
@@ -20,6 +24,7 @@ export interface VoiceRecorderProps {
   disabled?: boolean;
   onGraded?: (result: unknown) => void;
   onError?: (message: string) => void;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 const MIME_CANDIDATES = [
@@ -50,6 +55,21 @@ function normalizeMimeType(mimeType: string): "audio/webm" | "audio/mp4" {
   return mimeType.toLowerCase().includes("mp4") ? "audio/mp4" : "audio/webm";
 }
 
+function startElapsedTimer(
+  onTick: (seconds: number) => void,
+  onLimitReached: () => void,
+): number {
+  const startedAt = Date.now();
+  return window.setInterval(() => {
+    const seconds = Math.floor((Date.now() - startedAt) / 1000);
+    if (seconds >= MAX_RECORDING_SECONDS) {
+      onLimitReached();
+      return;
+    }
+    onTick(seconds);
+  }, 250);
+}
+
 function formatDuration(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
@@ -63,9 +83,11 @@ export function VoiceRecorder({
   disabled = false,
   onGraded,
   onError,
+  onBusyChange,
 }: VoiceRecorderProps) {
   const [status, setStatus] = useState<RecorderState>("idle");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [autoStopped, setAutoStopped] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioMimeType, setAudioMimeType] = useState<"audio/webm" | "audio/mp4">(
@@ -79,6 +101,16 @@ export function VoiceRecorder({
   const timerRef = useRef<number | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const isUnmountedRef = useRef(false);
+  const startingRef = useRef(false);
+
+  const isBusy = status === "recording" || status === "submitting";
+
+  useEffect(() => {
+    onBusyChange?.(isBusy);
+    return () => {
+      onBusyChange?.(false);
+    };
+  }, [isBusy, onBusyChange]);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -133,9 +165,17 @@ export function VoiceRecorder({
   }, [clearTimer, revokePreviewUrl, stopTracks]);
 
   const startRecording = async () => {
-    if (disabled || status === "recording" || status === "submitting") return;
+    if (
+      startingRef.current ||
+      disabled ||
+      status === "recording" ||
+      status === "submitting"
+    ) {
+      return;
+    }
 
     setErrorMessage(null);
+    setAutoStopped(false);
 
     if (
       typeof navigator === "undefined" ||
@@ -148,6 +188,7 @@ export function VoiceRecorder({
       return;
     }
 
+    startingRef.current = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (isUnmountedRef.current) {
@@ -156,15 +197,33 @@ export function VoiceRecorder({
       }
 
       const preferredMime = getSupportedMimeType();
-      const recorderOptions: MediaRecorderOptions | undefined = preferredMime
-        ? { mimeType: preferredMime }
-        : undefined;
+      const optionCandidates: Array<MediaRecorderOptions | undefined> = [];
+      if (preferredMime) {
+        optionCandidates.push({
+          mimeType: preferredMime,
+          audioBitsPerSecond: TARGET_AUDIO_BITRATE,
+        });
+        optionCandidates.push({ mimeType: preferredMime });
+      }
+      optionCandidates.push({ audioBitsPerSecond: TARGET_AUDIO_BITRATE });
+      optionCandidates.push(undefined);
 
-      let recorder: MediaRecorder;
-      try {
-        recorder = new MediaRecorder(stream, recorderOptions);
-      } catch {
-        recorder = new MediaRecorder(stream);
+      let recorder: MediaRecorder | null = null;
+      for (const options of optionCandidates) {
+        try {
+          recorder = options
+            ? new MediaRecorder(stream, options)
+            : new MediaRecorder(stream);
+          break;
+        } catch {
+          // Try the next safer MediaRecorder configuration.
+        }
+      }
+
+      if (!recorder) {
+        stream.getTracks().forEach((track) => track.stop());
+        reportError("Could not initialize the audio recorder in this browser.");
+        return;
       }
 
       mediaStreamRef.current = stream;
@@ -192,7 +251,8 @@ export function VoiceRecorder({
         }
       };
 
-      recorder.onstop = () => {
+      const activeRecorder = recorder;
+      activeRecorder.onstop = () => {
         clearTimer();
         stopTracks();
         mediaRecorderRef.current = null;
@@ -200,7 +260,7 @@ export function VoiceRecorder({
         if (isUnmountedRef.current) return;
 
         const actualMime = normalizeMimeType(
-          recorder.mimeType || preferredMime || "audio/webm",
+          activeRecorder.mimeType || preferredMime || "audio/webm",
         );
         const blob = new Blob(chunksRef.current, { type: actualMime });
         chunksRef.current = [];
@@ -219,14 +279,22 @@ export function VoiceRecorder({
         setStatus("recorded");
       };
 
-      recorder.start();
+      activeRecorder.start();
       setStatus("recording");
 
-      const startedAt = Date.now();
-      timerRef.current = window.setInterval(() => {
-        const seconds = Math.floor((Date.now() - startedAt) / 1000);
-        setElapsedSeconds(seconds);
-      }, 250);
+      timerRef.current = startElapsedTimer(
+        (seconds) => {
+          setElapsedSeconds(seconds);
+        },
+        () => {
+          clearTimer();
+          setElapsedSeconds(MAX_RECORDING_SECONDS);
+          setAutoStopped(true);
+          if (activeRecorder.state === "recording") {
+            activeRecorder.stop();
+          }
+        },
+      );
     } catch (err) {
       stopTracks();
       mediaRecorderRef.current = null;
@@ -250,6 +318,8 @@ export function VoiceRecorder({
       }
 
       reportError("Could not start audio recording. Please try again.");
+    } finally {
+      startingRef.current = false;
     }
   };
 
@@ -274,12 +344,27 @@ export function VoiceRecorder({
     setAudioUrl(null);
     setAudioBlob(null);
     setElapsedSeconds(0);
+    setAutoStopped(false);
     setErrorMessage(null);
     setStatus("idle");
   };
 
   const handleGrade = async () => {
-    if (!audioBlob || status === "submitting" || disabled) return;
+    if (
+      !audioBlob ||
+      status === "submitting" ||
+      status === "graded" ||
+      disabled
+    ) {
+      return;
+    }
+
+    if (audioBlob.size > MAX_AUDIO_BYTES) {
+      reportError(
+        "Recording is larger than the 4 MB upload limit. Please re-record a shorter explanation.",
+      );
+      return;
+    }
 
     setErrorMessage(null);
     setStatus("submitting");
@@ -331,6 +416,8 @@ export function VoiceRecorder({
 
   const isRecording = status === "recording";
   const isSubmitting = status === "submitting";
+  const isGraded = status === "graded";
+  const remainingSeconds = Math.max(0, MAX_RECORDING_SECONDS - elapsedSeconds);
   const hasRecording =
     (status === "recorded" || status === "submitting" || status === "graded") &&
     audioUrl !== null;
@@ -352,7 +439,7 @@ export function VoiceRecorder({
             </span>
             <span className="text-rose-600 dark:text-rose-400">Recording</span>
             <span className="font-mono tabular-nums text-foreground">
-              {formatDuration(elapsedSeconds)}
+              {formatDuration(elapsedSeconds)} / {formatDuration(MAX_RECORDING_SECONDS)}
             </span>
           </>
         ) : hasRecording ? (
@@ -434,8 +521,8 @@ export function VoiceRecorder({
           </p>
           <p className="mt-1 text-center text-xs text-muted">
             {isRecording
-              ? "Keep it natural — analogies and everyday phrasing count."
-              : "One tap to start, one tap to stop."}
+              ? `${remainingSeconds}s left before the 90-second auto-stop.`
+              : "One tap to start, one tap to stop (up to 90 seconds)."}
           </p>
         </>
       ) : (
@@ -450,13 +537,18 @@ export function VoiceRecorder({
               src={audioUrl}
               className="h-10 w-full"
             />
+            {autoStopped && (
+              <p className="mt-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                Reached the 90-second limit — recording stopped automatically.
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-2.5 sm:flex-row">
             <button
               type="button"
               onClick={() => void handleGrade()}
-              disabled={disabled || isSubmitting}
+              disabled={disabled || isSubmitting || isGraded}
               className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-accent/20 transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-950"
             >
               {isSubmitting ? (
@@ -466,6 +558,11 @@ export function VoiceRecorder({
                     aria-hidden="true"
                   />
                   Grading...
+                </>
+              ) : isGraded ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Graded
                 </>
               ) : (
                 <>

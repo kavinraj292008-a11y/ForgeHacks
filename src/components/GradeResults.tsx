@@ -137,8 +137,11 @@ export function GradeResults({
     utterance.lang = "en-US";
     utterance.rate = 0.96;
     utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => {
+    utterance.onerror = (event) => {
       setIsSpeaking(false);
+      if (event.error === "canceled" || event.error === "interrupted") {
+        return;
+      }
       setSpeechError("Could not play audio for the exam-ready answer.");
     };
 

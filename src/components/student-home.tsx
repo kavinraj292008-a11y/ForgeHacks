@@ -67,6 +67,7 @@ export function StudentHome({ questions }: StudentHomeProps) {
   const [gradeResult, setGradeResult] = useState<GradeResult | null>(null);
   const [gradedForName, setGradedForName] = useState<string>("");
   const [resultKey, setResultKey] = useState(0);
+  const [isRecorderBusy, setIsRecorderBusy] = useState(false);
 
   const activeQuestion =
     questions.find((q) => q.id === selectedId) ?? questions[0];
@@ -150,8 +151,9 @@ export function StudentHome({ questions }: StudentHomeProps) {
                 <select
                   id="question-select"
                   value={activeQuestion.id}
+                  disabled={isRecorderBusy}
                   onChange={(e) => handleQuestionChange(e.target.value)}
-                  className="w-full appearance-none rounded-xl border border-border bg-surface py-3 pl-4 pr-11 text-sm font-medium text-foreground shadow-xs transition-colors hover:border-accent/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+                  className="w-full appearance-none rounded-xl border border-border bg-surface py-3 pl-4 pr-11 text-sm font-medium text-foreground shadow-xs transition-colors hover:border-accent/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {questions.map((question) => (
                     <option key={question.id} value={question.id}>
@@ -215,6 +217,7 @@ export function StudentHome({ questions }: StudentHomeProps) {
           questionId={activeQuestion.id}
           questionTitle={activeQuestion.title}
           onGraded={handleGraded}
+          onBusyChange={setIsRecorderBusy}
         />
 
         {gradeResult && (

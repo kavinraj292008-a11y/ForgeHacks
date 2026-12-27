@@ -179,20 +179,27 @@ function isValidSubmission(item: unknown): item is StudentSubmission {
     typeof candidate.questionId === "string" &&
     typeof candidate.questionTitle === "string" &&
     typeof candidate.conceptScore === "number" &&
-    typeof candidate.examReadinessScore === "number"
+    typeof candidate.examReadinessScore === "number" &&
+    typeof candidate.createdAt === "string" &&
+    candidate.createdAt.trim().length > 0 &&
+    !Number.isNaN(Date.parse(candidate.createdAt))
   );
 }
 
 function writeRaw(submissions: StudentSubmission[]) {
   const serialized = JSON.stringify(submissions);
+  let persisted = false;
   try {
     localStorage.setItem(SUBMISSIONS_STORAGE_KEY, serialized);
+    persisted = true;
   } catch {
-    // Ignore storage quota/access errors.
+    // Ignore storage quota/access errors and avoid dispatching update loops.
   }
-  cachedRaw = serialized;
   cachedParsed = submissions;
-  window.dispatchEvent(new Event(SUBMISSIONS_EVENT));
+  if (persisted) {
+    cachedRaw = serialized;
+    window.dispatchEvent(new Event(SUBMISSIONS_EVENT));
+  }
 }
 
 export function loadSubmissions(): StudentSubmission[] {
