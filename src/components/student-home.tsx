@@ -2,18 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import {
-  Atom,
-  AudioWaveform,
-  BarChart3,
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  Code2,
-  Dna,
-  User,
-} from "lucide-react";
-import type { StemQuestion, StemSubject } from "@/data/questions";
+import { ChevronDown } from "lucide-react";
+import type { StemQuestion } from "@/data/questions";
 import type { GradeResult } from "@/types/grade";
 import { saveSubmission } from "@/lib/submissions";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -23,30 +13,6 @@ import { GradeResults } from "@/components/GradeResults";
 interface StudentHomeProps {
   questions: StemQuestion[];
 }
-
-const SUBJECT_META: Record<
-  StemSubject,
-  {
-    icon: typeof Dna;
-    badgeClass: string;
-  }
-> = {
-  Biology: {
-    icon: Dna,
-    badgeClass:
-      "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/20",
-  },
-  Physics: {
-    icon: Atom,
-    badgeClass:
-      "bg-sky-500/10 text-sky-700 ring-sky-500/20 dark:bg-sky-400/10 dark:text-sky-300 dark:ring-sky-400/20",
-  },
-  "Computer Science": {
-    icon: Code2,
-    badgeClass:
-      "bg-violet-500/10 text-violet-700 ring-violet-500/20 dark:bg-violet-400/10 dark:text-violet-300 dark:ring-violet-400/20",
-  },
-};
 
 function isGradeResult(value: unknown): value is GradeResult {
   if (!value || typeof value !== "object") return false;
@@ -69,19 +35,20 @@ export function StudentHome({ questions }: StudentHomeProps) {
   const [resultKey, setResultKey] = useState(0);
   const [isRecorderBusy, setIsRecorderBusy] = useState(false);
 
-  const activeQuestion =
-    questions.find((q) => q.id === selectedId) ?? questions[0];
+  const activeIndex = Math.max(
+    0,
+    questions.findIndex((q) => q.id === selectedId),
+  );
+  const activeQuestion = questions[activeIndex] ?? questions[0];
 
   if (!activeQuestion) {
     return null;
   }
 
-  const subjectMeta = SUBJECT_META[activeQuestion.subject];
-  const SubjectIcon = subjectMeta.icon;
-
   const handleQuestionChange = (nextId: string) => {
     setSelectedId(nextId);
     setGradeResult(null);
+    setShowDetails(false);
   };
 
   const handleGraded = (payload: unknown) => {
@@ -104,121 +71,125 @@ export function StudentHome({ questions }: StudentHomeProps) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-10 border-b border-border/80 bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-4xl items-center justify-between gap-3 px-5 sm:px-8">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/15 text-accent-foreground">
-              <AudioWaveform className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div className="leading-tight">
-              <span className="text-base font-semibold tracking-tight text-foreground">
-                Slang<span className="text-accent-foreground">2</span>STEM
-              </span>
-              <p className="hidden text-[11px] text-muted sm:block">
-                Everyday words. Real concepts.
-              </p>
-            </div>
-          </div>
+    <>
+      <header className="border-b border-hairline">
+        <nav
+          aria-label="Primary"
+          className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-6 px-6 sm:px-10"
+        >
+          <Link
+            href="/"
+            className="font-serif text-2xl tracking-tight text-ink"
+          >
+            Slang<em className="text-clay">2</em>STEM
+          </Link>
 
-          <div className="flex items-center gap-2">
-            <Link
-              href="/teacher"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <BarChart3
-                className="h-3.5 w-3.5 text-accent-foreground"
-                aria-hidden="true"
-              />
-              <span>Teacher View</span>
-            </Link>
-            <ThemeToggle />
-          </div>
-        </div>
+          <menu className="flex items-center gap-6 sm:gap-8">
+            <li>
+              <Link
+                href="/"
+                aria-current="page"
+                className="border-b border-clay pb-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink"
+              >
+                Student Studio
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/teacher"
+                className="pb-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted transition-colors hover:text-ink"
+              >
+                Teacher Matrix
+              </Link>
+            </li>
+            <li>
+              <ThemeToggle />
+            </li>
+          </menu>
+        </nav>
       </header>
 
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-5 py-10 sm:px-8 sm:py-12">
-        <section aria-labelledby="question-heading" className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-5">
-            <div className="space-y-2 sm:col-span-3">
-              <label
-                htmlFor="question-select"
-                className="block text-xs font-medium uppercase tracking-wider text-muted"
+      <main className="mx-auto w-full max-w-6xl px-6 pb-20 sm:px-10">
+        <section
+          aria-labelledby="question-heading"
+          className="grid border-b border-hairline lg:grid-cols-12"
+        >
+          <aside className="flex flex-col justify-between gap-10 py-10 lg:col-span-5 lg:border-r lg:border-hairline lg:py-14 lg:pr-12">
+            <header className="space-y-4">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">
+                {String(activeIndex + 1).padStart(2, "0")} /{" "}
+                {activeQuestion.subject}
+              </p>
+              <h1
+                id="question-heading"
+                className="font-serif text-5xl leading-[1.03] tracking-tight text-ink sm:text-6xl"
               >
-                Choose a topic
-              </label>
-              <div className="relative">
-                <select
-                  id="question-select"
-                  value={activeQuestion.id}
-                  disabled={isRecorderBusy}
-                  onChange={(e) => handleQuestionChange(e.target.value)}
-                  className="w-full appearance-none rounded-xl border border-border bg-surface py-3 pl-4 pr-11 text-sm font-medium text-foreground shadow-xs transition-colors hover:border-accent/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {questions.map((question) => (
-                    <option key={question.id} value={question.id}>
-                      {question.subject} — {question.title}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
-              </div>
-            </div>
+                {activeQuestion.title}
+              </h1>
+              <p className="max-w-md text-base leading-relaxed text-ink-muted">
+                {activeQuestion.prompt}
+              </p>
+            </header>
 
-            <div className="space-y-2 sm:col-span-2">
-              <label
-                htmlFor="student-name"
-                className="block text-xs font-medium uppercase tracking-wider text-muted"
-              >
-                Your name / alias
+            <fieldset className="space-y-6 border-t border-hairline pt-8">
+              <legend className="sr-only">Session details</legend>
+
+              <label htmlFor="question-select" className="block space-y-2">
+                <span className="block font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted">
+                  Topic
+                </span>
+                <span className="relative block">
+                  <select
+                    id="question-select"
+                    value={activeQuestion.id}
+                    disabled={isRecorderBusy}
+                    onChange={(e) => handleQuestionChange(e.target.value)}
+                    className="w-full cursor-pointer appearance-none rounded-none border-b border-hairline-strong bg-transparent py-2.5 pr-8 text-base font-medium text-ink transition-colors hover:bg-surface/60 focus-visible:border-clay focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55"
+                  >
+                    {questions.map((question) => (
+                      <option
+                        key={question.id}
+                        value={question.id}
+                        className="bg-canvas text-ink"
+                      >
+                        {question.subject} — {question.title}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-1 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                  />
+                </span>
               </label>
-              <div className="relative">
-                <User
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
+
+              <label htmlFor="student-name" className="block space-y-2">
+                <span className="block font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted">
+                  Speaker
+                </span>
                 <input
                   id="student-name"
                   type="text"
                   maxLength={40}
                   value={studentName}
                   onChange={(e) => setStudentName(e.target.value)}
-                  placeholder="e.g., Maya R."
-                  className="w-full rounded-xl border border-border bg-surface py-3 pl-10 pr-3.5 text-sm text-foreground shadow-xs placeholder:text-muted/70 transition-colors hover:border-accent/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+                  placeholder="Your name (optional)"
+                  className="w-full rounded-none border-b border-hairline-strong bg-transparent py-2.5 text-base text-ink placeholder:text-ink-muted/65 transition-colors hover:bg-surface/60 focus-visible:border-clay focus-visible:outline-none"
                 />
-              </div>
-            </div>
-          </div>
+              </label>
+            </fieldset>
+          </aside>
 
-          <div className="text-center sm:pt-1">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset ${subjectMeta.badgeClass}`}
-            >
-              <SubjectIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              {activeQuestion.subject}
-            </span>
-            <h1
-              id="question-heading"
-              className="mt-3 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
-            >
-              {activeQuestion.title}
-            </h1>
-            <p className="mx-auto mt-3 max-w-xl text-base leading-relaxed text-muted">
-              {activeQuestion.prompt}
-            </p>
-          </div>
+          <section className="border-t border-hairline py-10 lg:col-span-7 lg:border-t-0 lg:py-14 lg:pl-12">
+            <VoiceRecorder
+              key={activeQuestion.id}
+              questionId={activeQuestion.id}
+              questionTitle={activeQuestion.title}
+              onGraded={handleGraded}
+              onBusyChange={setIsRecorderBusy}
+            />
+          </section>
         </section>
-
-        <VoiceRecorder
-          key={activeQuestion.id}
-          questionId={activeQuestion.id}
-          questionTitle={activeQuestion.title}
-          onGraded={handleGraded}
-          onBusyChange={setIsRecorderBusy}
-        />
 
         {gradeResult && (
           <GradeResults
@@ -229,57 +200,61 @@ export function StudentHome({ questions }: StudentHomeProps) {
           />
         )}
 
-        <section aria-label="Question reference details" className="text-center">
+        <section
+          aria-label="Reference rubric"
+          className="border-t border-hairline pt-8"
+        >
           <button
             type="button"
             onClick={() => setShowDetails((prev) => !prev)}
             aria-expanded={showDetails}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex cursor-pointer items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:underline"
           >
-            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            {showDetails ? "Hide" : "Preview"} checkpoints &amp; textbook answer
+            <span>
+              {showDetails ? "Hide" : "Inspect"} grading rubric (
+              {activeQuestion.atomicConcepts.length} checkpoints)
+            </span>
             <ChevronDown
+              aria-hidden="true"
               className={`h-3.5 w-3.5 transition-transform duration-200 ${
                 showDetails ? "rotate-180" : ""
               }`}
-              aria-hidden="true"
             />
           </button>
 
           {showDetails && (
-            <div className="mt-4 grid gap-4 rounded-2xl border border-border bg-surface p-5 text-left shadow-xs sm:grid-cols-2 sm:p-6">
-              <div>
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
-                  Atomic concepts ({activeQuestion.atomicConcepts.length})
+            <article className="mt-6 grid gap-10 border-t border-hairline pt-8 md:grid-cols-2">
+              <section className="space-y-4">
+                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted">
+                  Atomic concepts
                 </h2>
-                <ul className="mt-3 space-y-2">
-                  {activeQuestion.atomicConcepts.map((concept) => (
+                <ol className="divide-y divide-hairline">
+                  {activeQuestion.atomicConcepts.map((concept, idx) => (
                     <li
                       key={concept}
-                      className="flex items-start gap-2 text-sm text-foreground"
+                      className="flex items-baseline gap-4 py-3 text-sm text-ink"
                     >
-                      <CheckCircle2
-                        className="mt-0.5 h-4 w-4 shrink-0 text-accent-foreground"
-                        aria-hidden="true"
-                      />
+                      <span className="font-mono text-[11px] text-clay">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
                       <span>{concept}</span>
                     </li>
                   ))}
-                </ul>
-              </div>
+                </ol>
+              </section>
 
-              <div className="border-t border-border pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
-                  Model textbook answer
-                </h2>
-                <p className="mt-3 text-sm leading-relaxed text-muted">
+              <figure className="space-y-4 md:border-l md:border-hairline md:pl-10">
+                <figcaption className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted">
+                  Model textbook reference
+                </figcaption>
+                <blockquote className="border-l-2 border-clay pl-5 font-serif text-xl leading-relaxed text-ink">
                   {activeQuestion.modelAnswer}
-                </p>
-              </div>
-            </div>
+                </blockquote>
+              </figure>
+            </article>
           )}
         </section>
       </main>
-    </div>
+    </>
   );
 }

@@ -3,9 +3,9 @@ import { STEM_QUESTIONS } from "@/data/questions";
 import { TeacherDashboard } from "@/components/TeacherDashboard";
 
 export const metadata: Metadata = {
-  title: "Teacher Dashboard — Slang2STEM",
+  title: "Teacher Matrix — Slang2STEM",
   description:
-    "Diagnostic quadrant matrix comparing Concept Mastery against Exam Readiness.",
+    "Editorial diagnostic quadrant matrix comparing Concept Mastery against Exam Readiness.",
 };
 
 export default function TeacherPage() {

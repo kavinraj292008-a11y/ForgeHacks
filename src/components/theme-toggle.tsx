@@ -50,20 +50,20 @@ export function ThemeToggle() {
         theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
       }
       title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-      className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:underline"
     >
       {theme === "dark" ? (
         <>
-          <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
-          <span className="hidden sm:inline">Light</span>
+          <Sun className="h-3.5 w-3.5 text-clay" aria-hidden="true" />
+          <span>Light</span>
         </>
       ) : theme === "light" ? (
         <>
-          <Moon className="h-4 w-4 text-slate-600" aria-hidden="true" />
-          <span className="hidden sm:inline">Dark</span>
+          <Moon className="h-3.5 w-3.5 text-ink" aria-hidden="true" />
+          <span>Dark</span>
         </>
       ) : (
-        <span className="inline-block h-4 w-4 sm:w-12" aria-hidden="true" />
+        <span className="inline-block h-3.5 w-12" aria-hidden="true" />
       )}
     </button>
   );

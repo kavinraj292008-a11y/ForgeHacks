@@ -3,11 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
-  CheckCircle2,
+  Check,
   Loader2,
   Mic,
   RotateCcw,
-  Send,
   Square,
 } from "lucide-react";
 
@@ -422,66 +421,69 @@ export function VoiceRecorder({
     (status === "recorded" || status === "submitting" || status === "graded") &&
     audioUrl !== null;
 
+  const statusLabel = isRecording
+    ? "Recording"
+    : isSubmitting
+      ? "Grading"
+      : isGraded
+        ? "Graded"
+        : hasRecording
+          ? "Ready to grade"
+          : "Voice studio";
+
   return (
     <section
-      aria-label="Voice recorder"
-      className="relative flex flex-col items-center rounded-3xl border border-border bg-surface px-6 py-10 shadow-sm sm:px-10 sm:py-12"
+      aria-label="Voice studio"
+      className="flex h-full flex-col justify-between gap-10"
     >
-      <div
-        className="flex h-7 items-center gap-2 rounded-full border border-border bg-surface-muted px-3 text-xs font-medium"
-        aria-live="polite"
-      >
-        {isRecording ? (
-          <>
-            <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-75" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-rose-500" />
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-4">
+        <p
+          aria-live="polite"
+          className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted"
+        >
+          <span
+            aria-hidden="true"
+            className={`inline-block h-2 w-2 rounded-full ${
+              isRecording ? "bg-clay" : "bg-ink/35"
+            }`}
+          />
+          <span className={isRecording ? "font-medium text-clay" : "text-ink"}>
+            {statusLabel}
+          </span>
+        </p>
+
+        <p className="flex items-center gap-3 font-mono text-xs tabular-nums text-ink-muted">
+          {hasRecording && (
+            <span className="border-r border-hairline pr-3 uppercase tracking-[0.12em]">
+              {audioMimeType === "audio/mp4" ? "m4a" : "webm"}
             </span>
-            <span className="text-rose-600 dark:text-rose-400">Recording</span>
-            <span className="font-mono tabular-nums text-foreground">
-              {formatDuration(elapsedSeconds)} / {formatDuration(MAX_RECORDING_SECONDS)}
-            </span>
-          </>
-        ) : hasRecording ? (
-          <>
-            <span className="text-foreground">Recording ready</span>
-            <span className="font-mono tabular-nums text-muted">
-              {formatDuration(elapsedSeconds)}
-            </span>
-            <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted">
-              {audioMimeType === "audio/mp4" ? "mp4" : "webm"}
-            </span>
-          </>
-        ) : (
-          <span className="text-muted">Ready to record</span>
-        )}
-      </div>
+          )}
+          <time>
+            {formatDuration(elapsedSeconds)} /{" "}
+            {formatDuration(MAX_RECORDING_SECONDS)}
+          </time>
+        </p>
+      </header>
 
       {!hasRecording ? (
-        <>
-          <div className="relative my-8 flex items-center justify-center">
+        <figure className="flex flex-1 flex-col items-center justify-center py-10 text-center lg:py-14">
+          <span className="relative mb-8 inline-flex h-44 w-44 items-center justify-center">
             {isRecording ? (
               <>
-                <div
-                  className="absolute h-44 w-44 animate-ping rounded-full bg-rose-500/15 [animation-duration:1800ms]"
+                <span
                   aria-hidden="true"
+                  className="animate-clay-pulse absolute inset-4 rounded-full border border-clay"
                 />
-                <div
-                  className="absolute h-36 w-36 rounded-full border border-rose-500/35 bg-rose-500/10"
+                <span
                   aria-hidden="true"
+                  className="absolute inset-4 rounded-full border border-clay/45"
                 />
               </>
             ) : (
-              <>
-                <div
-                  className="absolute h-44 w-44 rounded-full border border-accent/15"
-                  aria-hidden="true"
-                />
-                <div
-                  className="absolute h-36 w-36 rounded-full bg-accent/10"
-                  aria-hidden="true"
-                />
-              </>
+              <span
+                aria-hidden="true"
+                className="absolute inset-3 rounded-full border border-hairline"
+              />
             )}
 
             <button
@@ -490,122 +492,119 @@ export function VoiceRecorder({
               disabled={disabled}
               aria-pressed={isRecording}
               aria-label={isRecording ? "Stop recording" : "Start recording"}
-              className={`relative z-10 flex h-24 w-24 items-center justify-center rounded-full shadow-lg transition-all focus-visible:outline-none focus-visible:ring-4 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
-                isRecording
-                  ? "bg-rose-600 text-white shadow-rose-500/30 hover:bg-rose-500 focus-visible:ring-rose-500/35"
-                  : "bg-accent text-white shadow-accent/25 hover:scale-105 hover:brightness-105 focus-visible:ring-accent/35 dark:text-slate-950"
+              className={`relative z-10 flex h-28 w-28 cursor-pointer items-center justify-center rounded-full bg-clay text-clay-ink transition-transform duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-4 focus-visible:ring-offset-canvas active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
+                isRecording ? "bg-ink text-button-ink" : ""
               }`}
             >
               {isRecording ? (
-                <Square
-                  className="h-9 w-9 fill-current"
-                  aria-hidden="true"
-                />
+                <Square className="h-8 w-8 fill-current" aria-hidden="true" />
               ) : (
-                <Mic className="h-10 w-10" aria-hidden="true" />
+                <Mic className="h-10 w-10 stroke-[1.6]" aria-hidden="true" />
               )}
             </button>
-          </div>
+          </span>
 
-          <p className="text-center text-sm font-medium text-foreground">
-            {isRecording ? (
-              "Tap to stop when you're done"
-            ) : questionTitle ? (
-              <>
-                Tap to explain{" "}
-                <span className="text-accent-foreground">{questionTitle}</span>
-              </>
-            ) : (
-              "Tap to record your explanation"
-            )}
-          </p>
-          <p className="mt-1 text-center text-xs text-muted">
-            {isRecording
-              ? `${remainingSeconds}s left before the 90-second auto-stop.`
-              : "One tap to start, one tap to stop (up to 90 seconds)."}
-          </p>
-        </>
-      ) : (
-        <div className="mt-7 w-full max-w-md space-y-5">
-          <div className="rounded-2xl border border-border bg-surface-muted/60 p-4">
-            <p className="mb-2 text-xs font-medium text-muted">
-              Preview your recording
+          <figcaption className="max-w-sm space-y-2">
+            <p className="font-serif text-3xl leading-tight text-ink">
+              {isRecording ? (
+                "Listening closely…"
+              ) : questionTitle ? (
+                <>
+                  Explain <em>{questionTitle}</em> aloud
+                </>
+              ) : (
+                "Begin your explanation"
+              )}
             </p>
-            <audio
-              controls
-              preload="metadata"
-              src={audioUrl}
-              className="h-10 w-full"
-            />
-            {autoStopped && (
-              <p className="mt-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                Reached the 90-second limit — recording stopped automatically.
-              </p>
-            )}
-          </div>
+            <p className="text-sm leading-relaxed text-ink-muted">
+              {isRecording
+                ? `${remainingSeconds}s remaining before auto-stop. Tap to finish when ready.`
+                : "One tap to record, one tap to stop. Casual language, Tanglish, Hinglish, and analogies all count."}
+            </p>
+          </figcaption>
+        </figure>
+      ) : (
+        <figure className="flex flex-1 flex-col justify-center gap-8 py-6 lg:py-10">
+          <figcaption className="space-y-1.5">
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted">
+              Captured take · {formatDuration(elapsedSeconds)}
+            </p>
+            <p className="font-serif text-3xl leading-tight text-ink">
+              Review before grading
+            </p>
+          </figcaption>
 
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <button
-              type="button"
-              onClick={() => void handleGrade()}
-              disabled={disabled || isSubmitting || isGraded}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-accent/20 transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-950"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2
-                    className="h-4 w-4 animate-spin"
-                    aria-hidden="true"
-                  />
-                  Grading...
-                </>
-              ) : isGraded ? (
-                <>
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  Graded
-                </>
-              ) : (
-                <>
-                  <Send className="h-4 w-4" aria-hidden="true" />
-                  Grade My Explanation
-                </>
-              )}
-            </button>
+          <audio
+            controls
+            preload="metadata"
+            src={audioUrl}
+            className="w-full rounded-sm border border-hairline bg-surface p-1"
+          />
 
-            <button
-              type="button"
-              onClick={handleReset}
-              disabled={disabled || isSubmitting}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              Re-record
-            </button>
-          </div>
-        </div>
+          {autoStopped && (
+            <p className="border-l-2 border-clay pl-3 font-mono text-xs text-ink-muted">
+              Reached the 90-second cap — recording stopped automatically.
+            </p>
+          )}
+
+          <menu className="flex flex-wrap items-center gap-6 pt-2">
+            <li>
+              <button
+                type="button"
+                onClick={() => void handleGrade()}
+                disabled={disabled || isSubmitting || isGraded}
+                className="inline-flex cursor-pointer items-center gap-2.5 rounded-sm bg-ink px-6 py-3.5 text-sm font-medium tracking-wide text-button-ink transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    Grading Explanation…
+                  </>
+                ) : isGraded ? (
+                  <>
+                    <Check className="h-4 w-4 text-clay" aria-hidden="true" />
+                    Explanation Graded
+                  </>
+                ) : (
+                  "Grade Explanation"
+                )}
+              </button>
+            </li>
+
+            <li>
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={disabled || isSubmitting}
+                className="inline-flex cursor-pointer items-center gap-2 border-b border-hairline-strong pb-1 font-mono text-xs uppercase tracking-[0.14em] text-ink-muted transition-colors hover:border-ink hover:text-ink focus-visible:outline-none focus-visible:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Re-record
+              </button>
+            </li>
+          </menu>
+        </figure>
       )}
 
-      {status === "graded" && (
-        <div
-          role="status"
-          className="mt-5 flex w-full max-w-md items-center gap-2.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-700 dark:text-emerald-300"
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Explanation submitted and graded successfully.</span>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div
+      {errorMessage ? (
+        <aside
           role="alert"
-          className="mt-5 flex w-full max-w-md items-start gap-2.5 rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-left text-xs leading-relaxed text-rose-700 dark:text-rose-300"
+          className="flex items-start gap-2.5 border-l-2 border-clay bg-clay-soft/60 px-4 py-3 text-sm leading-relaxed text-ink"
         >
           <AlertCircle
-            className="mt-0.5 h-4 w-4 shrink-0"
+            className="mt-0.5 h-4 w-4 shrink-0 text-clay"
             aria-hidden="true"
           />
           <span>{errorMessage}</span>
-        </div>
+        </aside>
+      ) : (
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-4 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted">
+          <span>32 kbps · max 90s / 4 mb</span>
+          <span>Audio stays private until graded</span>
+        </footer>
       )}
     </section>
   );

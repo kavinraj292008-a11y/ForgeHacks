@@ -15,20 +15,14 @@ import {
   YAxis,
   ZAxis,
 } from "recharts";
-import {
-  ArrowLeft,
-  AudioWaveform,
-  RotateCcw,
-  Sparkles,
-  Users,
-} from "lucide-react";
+import { ArrowRight, Trash2 } from "lucide-react";
 import type { StemQuestion } from "@/data/questions";
 import {
   QUADRANT_META,
-  SEED_SUBMISSIONS,
+  clearSubmissions,
+  getEmptySubmissionsSnapshot,
   getQuadrantKey,
   loadSubmissions,
-  resetSubmissionsToSeed,
   subscribeSubmissions,
   type QuadrantKey,
   type StudentSubmission,
@@ -38,17 +32,6 @@ import { ThemeToggle } from "@/components/theme-toggle";
 interface TeacherDashboardProps {
   questions: StemQuestion[];
 }
-
-const QUADRANT_BADGE_CLASS: Record<QuadrantKey, string> = {
-  "strong-science":
-    "border-amber-500/35 bg-amber-500/15 text-amber-800 dark:text-amber-200",
-  "exam-ready":
-    "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  "needs-support":
-    "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
-  "rote-memorizer":
-    "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300",
-};
 
 interface PlotSubmission extends StudentSubmission {
   plotExamReadiness: number;
@@ -94,54 +77,53 @@ function StudentScatterTooltip({ active, payload }: CustomTooltipProps) {
   const student = payload?.[0]?.payload;
   if (!active || !student) return null;
 
-  const quadrant = QUADRANT_META[getQuadrantKey(student.conceptScore, student.examReadinessScore)];
+  const quadrant =
+    QUADRANT_META[
+      getQuadrantKey(student.conceptScore, student.examReadinessScore)
+    ];
 
   return (
-    <div className="min-w-52 rounded-xl border border-border bg-surface p-3.5 text-xs shadow-lg">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold text-foreground">
+    <article className="min-w-52 rounded-sm border border-hairline-strong bg-canvas p-4 text-xs">
+      <header className="flex items-baseline justify-between gap-3 border-b border-hairline pb-2">
+        <strong className="font-serif text-lg font-normal text-ink">
           {student.studentName}
+        </strong>
+        <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+          {student.detectedStyle}
         </span>
-        {!student.isMock ? (
-          <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent-foreground">
-            Live
-          </span>
-        ) : (
-          <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-muted">
-            Demo
-          </span>
-        )}
-      </div>
+      </header>
 
-      <p className="mt-0.5 text-muted">
-        {student.questionTitle} · {student.detectedStyle}
+      <p className="mt-2 font-mono text-[11px] uppercase tracking-[0.1em] text-ink-muted">
+        {student.questionTitle}
       </p>
 
-      <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-border pt-2.5">
-        <div>
-          <span className="block text-[10px] uppercase tracking-wider text-muted">
+      <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-hairline pt-2.5">
+        <section>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
             Concept
-          </span>
-          <span className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">
+          </dt>
+          <dd className="font-serif text-2xl leading-tight text-ink">
             {student.conceptScore}%
-          </span>
-        </div>
-        <div>
-          <span className="block text-[10px] uppercase tracking-wider text-muted">
+          </dd>
+        </section>
+        <section className="border-l border-hairline pl-3">
+          <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
             Exam Ready
-          </span>
-          <span className="font-mono text-sm font-bold text-sky-600 dark:text-sky-400">
+          </dt>
+          <dd className="font-serif text-2xl leading-tight text-ink">
             {student.examReadinessScore}%
-          </span>
-        </div>
-      </div>
+          </dd>
+        </section>
+      </dl>
 
-      <span
-        className={`mt-2.5 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${QUADRANT_BADGE_CLASS[quadrant.key]}`}
+      <p
+        className={`mt-2.5 border-t border-hairline pt-2 font-mono text-[10px] uppercase tracking-[0.1em] ${
+          quadrant.highlighted ? "text-clay" : "text-ink-muted"
+        }`}
       >
         {quadrant.label}
-      </span>
-    </div>
+      </p>
+    </article>
   );
 }
 
@@ -162,7 +144,7 @@ export function TeacherDashboard({ questions }: TeacherDashboardProps) {
   const submissions = useSyncExternalStore(
     subscribeSubmissions,
     loadSubmissions,
-    () => SEED_SUBMISSIONS,
+    getEmptySubmissionsSnapshot,
   );
 
   const filtered = useMemo(() => {
@@ -170,14 +152,7 @@ export function TeacherDashboard({ questions }: TeacherDashboardProps) {
     return submissions.filter((entry) => entry.questionId === topicFilter);
   }, [submissions, topicFilter]);
 
-  const mockPoints = useMemo(
-    () => filtered.filter((entry) => Boolean(entry.isMock)).map(toPlotPoint),
-    [filtered],
-  );
-  const livePoints = useMemo(
-    () => filtered.filter((entry) => !entry.isMock).map(toPlotPoint),
-    [filtered],
-  );
+  const plotPoints = useMemo(() => filtered.map(toPlotPoint), [filtered]);
 
   const quadrantCounts = useMemo(() => {
     const counts: Record<QuadrantKey, number> = {
@@ -192,18 +167,8 @@ export function TeacherDashboard({ questions }: TeacherDashboardProps) {
     return counts;
   }, [filtered]);
 
-  const totalLiveCount = useMemo(
-    () => submissions.filter((entry) => !entry.isMock).length,
-    [submissions],
-  );
-
   const sortedTableRows = useMemo(() => {
-    return [...filtered].sort((a, b) => {
-      if (Boolean(a.isMock) !== Boolean(b.isMock)) {
-        return a.isMock ? 1 : -1;
-      }
-      return b.createdAt.localeCompare(a.createdAt);
-    });
+    return [...filtered].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [filtered]);
 
   const quadrantOrder: QuadrantKey[] = [
@@ -213,451 +178,478 @@ export function TeacherDashboard({ questions }: TeacherDashboardProps) {
     "rote-memorizer",
   ];
 
+  const hasAnySubmissions = submissions.length > 0;
+
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-10 border-b border-border/80 bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-5 sm:px-8">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/15 text-accent-foreground">
-              <AudioWaveform className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div className="leading-tight">
-              <span className="text-base font-semibold tracking-tight text-foreground">
-                Slang<span className="text-accent-foreground">2</span>STEM
-              </span>
-              <p className="hidden text-[11px] text-muted sm:block">
-                Teacher Diagnostic Matrix
-              </p>
-            </div>
+    <>
+      <header className="border-b border-hairline">
+        <nav
+          aria-label="Primary"
+          className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-6 px-6 sm:px-10"
+        >
+          <Link href="/" className="font-serif text-2xl tracking-tight text-ink">
+            Slang<em className="text-clay">2</em>STEM
           </Link>
 
-          <div className="flex items-center gap-2">
-            <Link
-              href="/"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Student View</span>
-            </Link>
-            <ThemeToggle />
-          </div>
-        </div>
+          <menu className="flex items-center gap-6 sm:gap-8">
+            <li>
+              <Link
+                href="/"
+                className="pb-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted transition-colors hover:text-ink"
+              >
+                Student Studio
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/teacher"
+                aria-current="page"
+                className="border-b border-clay pb-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink"
+              >
+                Teacher Matrix
+              </Link>
+            </li>
+            <li>
+              <ThemeToggle />
+            </li>
+          </menu>
+        </nav>
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-5 py-8 sm:px-8 sm:py-10">
-        {/* Heading + Filters */}
-        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-surface-muted px-3 py-1 text-xs font-medium text-muted">
-              <Users className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {filtered.length} submission{filtered.length === 1 ? "" : "s"}
-                {totalLiveCount > 0 ? ` · ${totalLiveCount} live` : ""}
-              </span>
-            </div>
-            <h1 className="mt-2.5 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              Concept Mastery vs. Exam Readiness
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm text-muted">
-              Spot students in the highlighted top-left quadrant who truly get
-              the science in everyday words and just need formal exam
-              vocabulary.
-            </p>
-          </div>
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-6 py-12 sm:px-10 sm:py-14">
+        {/* Heading + Topic filter strip */}
+        <section className="space-y-8 border-b border-hairline pb-8">
+          <header className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+            <article className="space-y-3">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">
+                Diagnostic Cohort View
+              </p>
+              <h1 className="font-serif text-4xl leading-tight tracking-tight text-ink sm:text-5xl">
+                Teacher Matrix
+              </h1>
+              <p className="max-w-xl text-sm leading-relaxed text-ink-muted sm:text-base">
+                Plots Concept Mastery against Exam Readiness so students who
+                already grasp the science stand out immediately.
+              </p>
+            </article>
 
-          {totalLiveCount > 0 && (
-            <button
-              type="button"
-              onClick={resetSubmissionsToSeed}
-              className="inline-flex h-9 w-fit items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-xs font-medium text-muted transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Reset demo data
-            </button>
-          )}
-        </section>
+            {hasAnySubmissions && (
+              <button
+                type="button"
+                onClick={clearSubmissions}
+                className="inline-flex w-fit cursor-pointer items-center gap-2 border-b border-hairline-strong pb-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted transition-colors hover:border-clay hover:text-clay focus-visible:outline-none"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Clear history
+              </button>
+            )}
+          </header>
 
-        {/* Topic filter pills */}
-        <div
-          role="group"
-          aria-label="Filter submissions by topic"
-          className="flex flex-wrap items-center gap-2"
-        >
-          <button
-            type="button"
-            onClick={() => setTopicFilter("all")}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-              topicFilter === "all"
-                ? "bg-foreground text-background"
-                : "border border-border bg-surface text-muted hover:text-foreground"
-            }`}
+          <nav
+            aria-label="Filter submissions by topic"
+            className="flex flex-wrap items-center gap-6"
           >
-            All Topics
-          </button>
-          {questions.map((question) => (
             <button
-              key={question.id}
               type="button"
-              onClick={() => setTopicFilter(question.id)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                topicFilter === question.id
-                  ? "bg-foreground text-background"
-                  : "border border-border bg-surface text-muted hover:text-foreground"
+              onClick={() => setTopicFilter("all")}
+              aria-pressed={topicFilter === "all"}
+              className={`cursor-pointer pb-1 font-mono text-[11px] uppercase tracking-[0.14em] transition-colors ${
+                topicFilter === "all"
+                  ? "border-b border-ink text-ink"
+                  : "text-ink-muted hover:text-ink"
               }`}
             >
-              {question.title}
+              All Topics ({submissions.length})
             </button>
-          ))}
-        </div>
-
-        {/* Quadrant summary cards */}
-        <section
-          aria-label="Quadrant counts"
-          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-        >
-          {quadrantOrder.map((key) => {
-            const meta = QUADRANT_META[key];
-            const isHighlighted = Boolean(meta.highlighted);
-            return (
-              <div
-                key={key}
-                className={`rounded-2xl border p-4 transition-colors ${
-                  isHighlighted
-                    ? "border-amber-500/45 bg-amber-500/10 shadow-xs dark:border-amber-400/40 dark:bg-amber-400/10"
-                    : "border-border bg-surface"
+            {questions.map((question) => (
+              <button
+                key={question.id}
+                type="button"
+                onClick={() => setTopicFilter(question.id)}
+                aria-pressed={topicFilter === question.id}
+                className={`cursor-pointer pb-1 font-mono text-[11px] uppercase tracking-[0.14em] transition-colors ${
+                  topicFilter === question.id
+                    ? "border-b border-ink text-ink"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <span
-                    className={`text-xs font-semibold leading-snug ${
-                      isHighlighted
-                        ? "text-amber-900 dark:text-amber-200"
-                        : "text-foreground"
+                {question.title}
+              </button>
+            ))}
+          </nav>
+        </section>
+
+        {/* Flat KPI Strip separated by vertical hairlines */}
+        <section aria-label="Quadrant summary">
+          <dl className="grid border-y border-hairline sm:grid-cols-2 lg:grid-cols-4">
+            {quadrantOrder.map((key, idx) => {
+              const meta = QUADRANT_META[key];
+              const isHighlighted = Boolean(meta.highlighted);
+              return (
+                <article
+                  key={key}
+                  className={`flex flex-col justify-between gap-3 py-6 ${
+                    idx > 0
+                      ? "border-t border-hairline sm:border-t-0"
+                      : ""
+                  } ${
+                    idx % 2 === 1 ? "sm:border-l sm:border-hairline sm:pl-6" : ""
+                  } ${
+                    idx === 2
+                      ? "sm:border-t sm:border-hairline lg:border-l lg:border-t-0 lg:pl-6"
+                      : ""
+                  } ${
+                    idx === 3 ? "sm:border-t sm:border-hairline lg:border-t-0" : ""
+                  } ${idx < 3 ? "lg:pr-6" : ""} ${
+                    isHighlighted ? "border-t-2 border-t-clay lg:pr-6" : ""
+                  }`}
+                >
+                  <dt
+                    className={`font-mono text-[10px] uppercase tracking-[0.14em] ${
+                      isHighlighted ? "text-clay" : "text-ink-muted"
                     }`}
                   >
                     {meta.label}
-                  </span>
-                  <span
-                    className={`font-mono text-xl font-bold tabular-nums ${
-                      isHighlighted
-                        ? "text-amber-700 dark:text-amber-300"
-                        : "text-foreground"
-                    }`}
-                  >
-                    {quadrantCounts[key]}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
-                  {meta.description}
-                </p>
-                {isHighlighted && (
-                  <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    High-leverage coaching zone
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </section>
-
-        {/* ScatterChart Card */}
-        <section className="rounded-3xl border border-border bg-surface p-4 shadow-xs sm:p-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-foreground">
-              Diagnostic Quadrant Scatter Plot
-            </h2>
-
-            <div className="flex flex-wrap items-center gap-4 text-xs text-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="h-2.5 w-2.5 rounded-full bg-indigo-500/80"
-                  aria-hidden="true"
-                />
-                Seeded demo ({mockPoints.length})
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="h-3 w-3 rounded-full bg-teal-500 ring-2 ring-teal-500/30"
-                  aria-hidden="true"
-                />
-                Live submissions ({livePoints.length})
-              </span>
-            </div>
-          </div>
-
-          <div className="h-[430px] w-full">
-            {isClient ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <ScatterChart
-                  margin={{ top: 20, right: 24, bottom: 28, left: 16 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="var(--border)"
-                    opacity={0.8}
-                  />
-
-                  {/* Highlighted Top-Left Quadrant */}
-                  <ReferenceArea
-                    x1={0}
-                    x2={50}
-                    y1={50}
-                    y2={100}
-                    fill="#f59e0b"
-                    fillOpacity={0.14}
-                    stroke="#d97706"
-                    strokeOpacity={0.55}
-                    strokeDasharray="6 4"
-                    strokeWidth={1.5}
-                    ifOverflow="extendDomain"
-                  >
-                    <Label
-                      value="★ Strong Science, Needs Vocabulary"
-                      position="insideTopLeft"
-                      offset={12}
-                      fill="#b45309"
-                      fontSize={12}
-                      fontWeight={700}
-                    />
-                  </ReferenceArea>
-
-                  {/* Top-Right Quadrant */}
-                  <ReferenceArea
-                    x1={50}
-                    x2={100}
-                    y1={50}
-                    y2={100}
-                    fill="#10b981"
-                    fillOpacity={0.05}
-                    ifOverflow="extendDomain"
-                  >
-                    <Label
-                      value="Exam Ready"
-                      position="insideTopRight"
-                      offset={12}
-                      fill="var(--muted)"
-                      fontSize={12}
-                      fontWeight={600}
-                    />
-                  </ReferenceArea>
-
-                  {/* Bottom-Left Quadrant */}
-                  <ReferenceArea
-                    x1={0}
-                    x2={50}
-                    y1={0}
-                    y2={50}
-                    fill="#f43f5e"
-                    fillOpacity={0.04}
-                    ifOverflow="extendDomain"
-                  >
-                    <Label
-                      value="Needs 1-on-1 Support"
-                      position="insideBottomLeft"
-                      offset={12}
-                      fill="var(--muted)"
-                      fontSize={12}
-                      fontWeight={600}
-                    />
-                  </ReferenceArea>
-
-                  {/* Bottom-Right Quadrant */}
-                  <ReferenceArea
-                    x1={50}
-                    x2={100}
-                    y1={0}
-                    y2={50}
-                    fill="#6366f1"
-                    fillOpacity={0.05}
-                    ifOverflow="extendDomain"
-                  >
-                    <Label
-                      value="Rote Memorizer"
-                      position="insideBottomRight"
-                      offset={12}
-                      fill="var(--muted)"
-                      fontSize={12}
-                      fontWeight={600}
-                    />
-                  </ReferenceArea>
-
-                  <ReferenceLine
-                    x={50}
-                    stroke="var(--muted)"
-                    strokeDasharray="4 4"
-                    strokeOpacity={0.65}
-                  />
-                  <ReferenceLine
-                    y={50}
-                    stroke="var(--muted)"
-                    strokeDasharray="4 4"
-                    strokeOpacity={0.65}
-                  />
-
-                  <XAxis
-                    type="number"
-                    dataKey="plotExamReadiness"
-                    name="Exam Readiness"
-                    domain={[0, 100]}
-                    ticks={[0, 25, 50, 75, 100]}
-                    tick={{ fill: "var(--muted)", fontSize: 12 }}
-                    stroke="var(--border)"
-                  >
-                    <Label
-                      value="Exam Readiness (0–100)"
-                      position="bottom"
-                      offset={10}
-                      fill="var(--foreground)"
-                      fontSize={12}
-                      fontWeight={600}
-                    />
-                  </XAxis>
-
-                  <YAxis
-                    type="number"
-                    dataKey="plotConceptScore"
-                    name="Concept Mastery"
-                    domain={[0, 100]}
-                    ticks={[0, 25, 50, 75, 100]}
-                    tick={{ fill: "var(--muted)", fontSize: 12 }}
-                    stroke="var(--border)"
-                  >
-                    <Label
-                      value="Concept Mastery (0–100)"
-                      angle={-90}
-                      position="insideLeft"
-                      offset={0}
-                      style={{ textAnchor: "middle" }}
-                      fill="var(--foreground)"
-                      fontSize={12}
-                      fontWeight={600}
-                    />
-                  </YAxis>
-
-                  <ZAxis range={[120, 120]} />
-
-                  <Tooltip
-                    cursor={{
-                      strokeDasharray: "3 3",
-                      stroke: "var(--muted)",
-                      strokeOpacity: 0.5,
-                    }}
-                    content={<StudentScatterTooltip />}
-                  />
-
-                  <Scatter
-                    name="Seeded students"
-                    data={mockPoints}
-                    fill="#6366f1"
-                    fillOpacity={0.82}
-                    stroke="#ffffff"
-                    strokeWidth={1.5}
-                  />
-
-                  <Scatter
-                    name="Live submissions"
-                    data={livePoints}
-                    fill="#0d9488"
-                    stroke="#ccfbf1"
-                    strokeWidth={3}
-                  />
-                </ScatterChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex h-full items-center justify-center rounded-2xl bg-surface-muted/40 text-xs text-muted">
-                Loading diagnostic chart...
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Submissions table */}
-        <section className="overflow-hidden rounded-3xl border border-border bg-surface shadow-xs">
-          <div className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-6">
-            <h2 className="text-sm font-semibold text-foreground">
-              Submissions Ledger
-            </h2>
-            <span className="text-xs text-muted">
-              Live entries appear automatically from the student page
-            </span>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-border bg-surface-muted/50 text-xs font-medium uppercase tracking-wider text-muted">
-                  <th className="px-5 py-3 sm:px-6">Student</th>
-                  <th className="px-4 py-3">Topic</th>
-                  <th className="px-4 py-3">Style</th>
-                  <th className="px-4 py-3 text-right">Concept</th>
-                  <th className="px-4 py-3 text-right">Exam Ready</th>
-                  <th className="px-5 py-3 sm:px-6">Quadrant</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {sortedTableRows.map((entry) => {
-                  const quadrant =
-                    QUADRANT_META[
-                      getQuadrantKey(
-                        entry.conceptScore,
-                        entry.examReadinessScore,
-                      )
-                    ];
-                  return (
-                    <tr
-                      key={entry.id}
-                      className={`transition-colors hover:bg-surface-muted/40 ${
-                        !entry.isMock ? "bg-accent-soft/15" : ""
+                  </dt>
+                  <dd className="space-y-1">
+                    <span
+                      className={`block font-serif text-5xl leading-none tabular-nums ${
+                        isHighlighted ? "text-clay" : "text-ink"
                       }`}
                     >
-                      <td className="px-5 py-3.5 font-medium text-foreground sm:px-6">
-                        <div className="flex items-center gap-2">
-                          <span>{entry.studentName}</span>
-                          {!entry.isMock && (
-                            <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent-foreground">
-                              Live
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-muted">
-                        {entry.questionTitle}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-muted">
-                        {entry.detectedStyle}
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-                        {entry.conceptScore}%
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-mono font-semibold tabular-nums text-sky-700 dark:text-sky-300">
-                        {entry.examReadinessScore}%
-                      </td>
-                      <td className="px-5 py-3.5 sm:px-6">
-                        <span
-                          className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${QUADRANT_BADGE_CLASS[quadrant.key]}`}
+                      {quadrantCounts[key]}
+                    </span>
+                    <span className="block text-xs leading-relaxed text-ink-muted">
+                      {meta.description}
+                    </span>
+                  </dd>
+                </article>
+              );
+            })}
+          </dl>
+        </section>
+
+        {!hasAnySubmissions ? (
+          <section
+            aria-label="Empty submissions state"
+            className="flex flex-col items-start gap-5 border-b border-hairline py-16 sm:py-24"
+          >
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted">
+              No submissions recorded yet
+            </p>
+            <h2 className="max-w-xl font-serif text-4xl leading-tight text-ink sm:text-5xl">
+              Your diagnostic matrix fills automatically as students speak.
+            </h2>
+            <p className="max-w-lg text-sm leading-relaxed text-ink-muted sm:text-base">
+              Record and grade your first explanation in the Student Studio to
+              plot Concept Mastery against Exam Readiness here.
+            </p>
+            <Link
+              href="/"
+              className="mt-2 inline-flex items-center gap-2.5 rounded-sm bg-ink px-6 py-3.5 text-sm font-medium tracking-wide text-button-ink transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+            >
+              <span>Open Student Studio</span>
+              <ArrowRight className="h-4 w-4 text-clay" aria-hidden="true" />
+            </Link>
+          </section>
+        ) : (
+          <>
+            {/* Spacious 2x2 Quadrant ScatterChart */}
+            <section
+              aria-labelledby="matrix-chart-heading"
+              className="space-y-6 border-b border-hairline pb-12"
+            >
+              <header className="flex flex-wrap items-baseline justify-between gap-3">
+                <h2
+                  id="matrix-chart-heading"
+                  className="font-serif text-3xl tracking-tight text-ink"
+                >
+                  Quadrant Distribution
+                </h2>
+                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
+                  {filtered.length} plotted{" "}
+                  {filtered.length === 1 ? "submission" : "submissions"} ·
+                  tooltip shows exact scores
+                </p>
+              </header>
+
+              <figure className="h-[440px] w-full">
+                {isClient ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ScatterChart
+                      margin={{ top: 20, right: 24, bottom: 32, left: 16 }}
+                    >
+                      <CartesianGrid
+                        strokeDasharray="2 4"
+                        stroke="var(--hairline)"
+                      />
+
+                      {/* Highlighted Top-Left Quadrant */}
+                      <ReferenceArea
+                        x1={0}
+                        x2={50}
+                        y1={50}
+                        y2={100}
+                        fill="var(--clay)"
+                        fillOpacity={0.14}
+                        stroke="var(--clay)"
+                        strokeOpacity={0.5}
+                        strokeDasharray="5 4"
+                        strokeWidth={1}
+                        ifOverflow="extendDomain"
+                      >
+                        <Label
+                          value="STRONG SCIENCE, NEEDS VOCABULARY"
+                          position="insideTopLeft"
+                          offset={12}
+                          fill="var(--clay)"
+                          fontSize={10}
+                          fontFamily="var(--font-mono)"
+                          fontWeight={600}
+                        />
+                      </ReferenceArea>
+
+                      <ReferenceArea
+                        x1={50}
+                        x2={100}
+                        y1={50}
+                        y2={100}
+                        fill="transparent"
+                        ifOverflow="extendDomain"
+                      >
+                        <Label
+                          value="EXAM READY"
+                          position="insideTopRight"
+                          offset={12}
+                          fill="var(--ink-muted)"
+                          fontSize={10}
+                          fontFamily="var(--font-mono)"
+                        />
+                      </ReferenceArea>
+
+                      <ReferenceArea
+                        x1={0}
+                        x2={50}
+                        y1={0}
+                        y2={50}
+                        fill="transparent"
+                        ifOverflow="extendDomain"
+                      >
+                        <Label
+                          value="NEEDS 1-ON-1 SUPPORT"
+                          position="insideBottomLeft"
+                          offset={12}
+                          fill="var(--ink-muted)"
+                          fontSize={10}
+                          fontFamily="var(--font-mono)"
+                        />
+                      </ReferenceArea>
+
+                      <ReferenceArea
+                        x1={50}
+                        x2={100}
+                        y1={0}
+                        y2={50}
+                        fill="transparent"
+                        ifOverflow="extendDomain"
+                      >
+                        <Label
+                          value="ROTE MEMORIZER"
+                          position="insideBottomRight"
+                          offset={12}
+                          fill="var(--ink-muted)"
+                          fontSize={10}
+                          fontFamily="var(--font-mono)"
+                        />
+                      </ReferenceArea>
+
+                      <ReferenceLine
+                        x={50}
+                        stroke="var(--hairline-strong)"
+                        strokeWidth={1}
+                      />
+                      <ReferenceLine
+                        y={50}
+                        stroke="var(--hairline-strong)"
+                        strokeWidth={1}
+                      />
+
+                      <XAxis
+                        type="number"
+                        dataKey="plotExamReadiness"
+                        name="Exam Readiness"
+                        domain={[0, 100]}
+                        ticks={[0, 25, 50, 75, 100]}
+                        tick={{
+                          fill: "var(--ink-muted)",
+                          fontSize: 11,
+                          fontFamily: "var(--font-mono)",
+                        }}
+                        stroke="var(--hairline-strong)"
+                        tickLine={{ stroke: "var(--hairline-strong)" }}
+                      >
+                        <Label
+                          value="EXAM READINESS (0–100)"
+                          position="bottom"
+                          offset={12}
+                          fill="var(--ink)"
+                          fontSize={11}
+                          fontFamily="var(--font-mono)"
+                        />
+                      </XAxis>
+
+                      <YAxis
+                        type="number"
+                        dataKey="plotConceptScore"
+                        name="Concept Mastery"
+                        domain={[0, 100]}
+                        ticks={[0, 25, 50, 75, 100]}
+                        tick={{
+                          fill: "var(--ink-muted)",
+                          fontSize: 11,
+                          fontFamily: "var(--font-mono)",
+                        }}
+                        stroke="var(--hairline-strong)"
+                        tickLine={{ stroke: "var(--hairline-strong)" }}
+                      >
+                        <Label
+                          value="CONCEPT MASTERY (0–100)"
+                          angle={-90}
+                          position="insideLeft"
+                          offset={0}
+                          style={{ textAnchor: "middle" }}
+                          fill="var(--ink)"
+                          fontSize={11}
+                          fontFamily="var(--font-mono)"
+                        />
+                      </YAxis>
+
+                      <ZAxis range={[130, 130]} />
+
+                      <Tooltip
+                        cursor={{
+                          strokeDasharray: "3 3",
+                          stroke: "var(--ink-muted)",
+                          strokeOpacity: 0.45,
+                        }}
+                        content={<StudentScatterTooltip />}
+                      />
+
+                      <Scatter
+                        name="Submissions"
+                        data={plotPoints}
+                        fill="var(--ink)"
+                        fillOpacity={0.9}
+                        stroke="var(--canvas)"
+                        strokeWidth={2}
+                      />
+                    </ScatterChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <p className="flex h-full items-center justify-center border border-hairline font-mono text-xs uppercase tracking-[0.14em] text-ink-muted">
+                    Loading diagnostic chart…
+                  </p>
+                )}
+              </figure>
+            </section>
+
+            {/* Semantic Submissions Table */}
+            <section aria-labelledby="ledger-heading" className="space-y-5">
+              <header className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2
+                  id="ledger-heading"
+                  className="font-serif text-3xl tracking-tight text-ink"
+                >
+                  Submissions Ledger
+                </h2>
+                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
+                  Stored locally in this browser
+                </span>
+              </header>
+
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-y border-hairline-strong font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">
+                    <th scope="col" className="py-3 pr-4 font-medium">
+                      Speaker
+                    </th>
+                    <th scope="col" className="py-3 pr-4 font-medium">
+                      Topic
+                    </th>
+                    <th
+                      scope="col"
+                      className="hidden py-3 pr-4 font-medium sm:table-cell"
+                    >
+                      Style
+                    </th>
+                    <th scope="col" className="py-3 pr-4 text-right font-medium">
+                      Concept
+                    </th>
+                    <th scope="col" className="py-3 pr-4 text-right font-medium">
+                      Exam Ready
+                    </th>
+                    <th scope="col" className="py-3 font-medium">
+                      Quadrant
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-hairline">
+                  {sortedTableRows.map((entry) => {
+                    const quadrant =
+                      QUADRANT_META[
+                        getQuadrantKey(
+                          entry.conceptScore,
+                          entry.examReadinessScore,
+                        )
+                      ];
+                    return (
+                      <tr
+                        key={entry.id}
+                        className="transition-colors hover:bg-surface/60"
+                      >
+                        <td className="py-4 pr-4 font-medium text-ink">
+                          {entry.studentName}
+                        </td>
+                        <td className="py-4 pr-4 text-sm text-ink-muted">
+                          {entry.questionTitle}
+                        </td>
+                        <td className="hidden py-4 pr-4 font-mono text-xs text-ink-muted sm:table-cell">
+                          {entry.detectedStyle}
+                        </td>
+                        <td className="py-4 pr-4 text-right font-mono text-sm tabular-nums text-ink">
+                          {entry.conceptScore}%
+                        </td>
+                        <td className="py-4 pr-4 text-right font-mono text-sm tabular-nums text-ink">
+                          {entry.examReadinessScore}%
+                        </td>
+                        <td
+                          className={`py-4 font-mono text-[11px] uppercase tracking-[0.1em] ${
+                            quadrant.highlighted
+                              ? "text-clay"
+                              : "text-ink-muted"
+                          }`}
                         >
-                          {quadrant.label}
-                        </span>
+                          {quadrant.shortLabel}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {sortedTableRows.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="py-8 text-center font-mono text-xs uppercase tracking-[0.12em] text-ink-muted"
+                      >
+                        No submissions recorded for this topic yet.
                       </td>
                     </tr>
-                  );
-                })}
-                {sortedTableRows.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="px-6 py-8 text-center text-sm text-muted"
-                    >
-                      No submissions found for this topic yet.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                  )}
+                </tbody>
+              </table>
+            </section>
+          </>
+        )}
       </main>
-    </div>
+    </>
   );
 }

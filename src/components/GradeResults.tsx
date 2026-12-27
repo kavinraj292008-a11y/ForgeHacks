@@ -4,14 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  BarChart3,
-  CheckCircle2,
+  Check,
   ChevronDown,
-  MessageSquareQuote,
-  Sparkles,
+  Minus,
   Square,
   Volume2,
-  XCircle,
 } from "lucide-react";
 import type { GradeResult } from "@/types/grade";
 
@@ -21,87 +18,12 @@ interface GradeResultsProps {
   studentName: string;
 }
 
-interface ScoreRingCardProps {
-  label: string;
-  subtitle: string;
-  score: number;
-  strokeClassName: string;
-  textClassName: string;
-  badgeText?: string;
-}
-
-function ScoreRingCard({
-  label,
-  subtitle,
-  score,
-  strokeClassName,
-  textClassName,
-  badgeText,
-}: ScoreRingCardProps) {
-  const clamped = Math.max(0, Math.min(100, Math.round(score)));
-  const radius = 44;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference * (1 - clamped / 100);
-
-  return (
-    <div className="flex items-center gap-5 rounded-2xl border border-border bg-surface p-5 shadow-xs sm:flex-col sm:items-center sm:gap-3 sm:p-6 sm:text-center">
-      <div className="relative flex h-28 w-28 shrink-0 items-center justify-center">
-        <svg
-          className="-rotate-90"
-          width="112"
-          height="112"
-          viewBox="0 0 112 112"
-          role="img"
-          aria-label={`${label}: ${clamped} percent`}
-        >
-          <circle
-            cx="56"
-            cy="56"
-            r={radius}
-            fill="none"
-            strokeWidth="10"
-            className="stroke-surface-muted"
-          />
-          <circle
-            cx="56"
-            cy="56"
-            r={radius}
-            fill="none"
-            strokeWidth="10"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={dashOffset}
-            className={`transition-[stroke-dashoffset] duration-700 ease-out ${strokeClassName}`}
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span
-            className={`font-mono text-2xl font-bold tabular-nums ${textClassName}`}
-          >
-            {clamped}%
-          </span>
-        </div>
-      </div>
-
-      <div className="space-y-1">
-        <h3 className="text-base font-semibold text-foreground">{label}</h3>
-        <p className="text-xs leading-relaxed text-muted">{subtitle}</p>
-        {badgeText && (
-          <span className="mt-1 inline-flex rounded-full bg-surface-muted px-2.5 py-0.5 text-[11px] font-medium text-muted">
-            {badgeText}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export function GradeResults({
   result,
   questionTitle,
   studentName,
 }: GradeResultsProps) {
-  const [checklistOpen, setChecklistOpen] = useState(false);
+  const [checklistOpen, setChecklistOpen] = useState(true);
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
@@ -116,6 +38,12 @@ export function GradeResults({
 
   const passedCount = result.checkpoints.filter((c) => c.passed).length;
   const totalCount = result.checkpoints.length;
+  const conceptScore = Math.max(0, Math.min(100, Math.round(result.conceptScore)));
+  const examScore = Math.max(
+    0,
+    Math.min(100, Math.round(result.examReadinessScore)),
+  );
+  const strongScienceNeedsVocab = conceptScore >= 50 && examScore < 50;
 
   const handleToggleSpeech = () => {
     setSpeechError(null);
@@ -149,254 +77,267 @@ export function GradeResults({
     synth.speak(utterance);
   };
 
-  const strongScienceNeedsVocab =
-    result.conceptScore >= 50 && result.examReadinessScore < 50;
-
   return (
-    <section
-      aria-label="Grading results"
-      className="space-y-5 pt-2"
+    <article
+      aria-label="Assessment report"
+      className="space-y-12 py-12"
     >
-      {/* Encouragement & detected style */}
-      <div className="rounded-2xl border border-accent/25 bg-accent-soft/35 p-5 dark:bg-accent-soft/20">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Sparkles
-              className="h-4 w-4 text-accent-foreground"
-              aria-hidden="true"
-            />
-            <span className="text-xs font-semibold uppercase tracking-wider text-accent-foreground">
-              Feedback for {studentName}
-            </span>
-          </div>
-          <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-medium text-muted">
-            Style: {result.detectedStyle}
+      {/* Header summary */}
+      <header className="space-y-4 border-b border-hairline pb-8">
+        <p className="flex flex-wrap items-center justify-between gap-3 font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted">
+          <span>
+            Assessment Sheet · {studentName} · {questionTitle}
           </span>
-        </div>
+          <span className="text-clay">{result.detectedStyle}</span>
+        </p>
 
-        <p className="mt-2.5 text-sm leading-relaxed text-foreground sm:text-base">
+        <p className="max-w-3xl font-serif text-2xl leading-snug text-ink sm:text-3xl">
           {result.encouragement}
         </p>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
-          <button
-            type="button"
-            onClick={() => setTranscriptOpen((prev) => !prev)}
-            aria-expanded={transcriptOpen}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground"
-          >
-            <MessageSquareQuote className="h-3.5 w-3.5" aria-hidden="true" />
-            {transcriptOpen ? "Hide" : "View"} raw transcript
-            <ChevronDown
-              className={`h-3.5 w-3.5 transition-transform ${
-                transcriptOpen ? "rotate-180" : ""
-              }`}
-              aria-hidden="true"
-            />
-          </button>
+        <menu className="flex flex-wrap items-center gap-6 pt-1">
+          <li>
+            <button
+              type="button"
+              onClick={() => setTranscriptOpen((prev) => !prev)}
+              aria-expanded={transcriptOpen}
+              className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:underline"
+            >
+              <span>{transcriptOpen ? "Hide" : "Read"} transcript</span>
+              <ChevronDown
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 transition-transform ${
+                  transcriptOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+          </li>
 
-          <Link
-            href="/teacher"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-accent-foreground transition-opacity hover:opacity-80"
-          >
-            <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-            Saved to Teacher Dashboard
-            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-          </Link>
-        </div>
+          <li>
+            <Link
+              href="/teacher"
+              className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted transition-colors hover:text-clay focus-visible:outline-none focus-visible:underline"
+            >
+              <span>Logged to Teacher Matrix</span>
+              <ArrowRight className="h-3 w-3 text-clay" aria-hidden="true" />
+            </Link>
+          </li>
+        </menu>
 
         {transcriptOpen && (
-          <p className="mt-3 rounded-xl border border-border bg-surface px-4 py-3 text-xs italic leading-relaxed text-muted">
-            &ldquo;{result.transcript || "No transcript returned."}&rdquo;
-          </p>
+          <blockquote className="mt-4 border-l border-hairline-strong pl-4 text-sm italic leading-relaxed text-ink-muted">
+            &ldquo;{result.transcript || "No speech transcript returned."}&rdquo;
+          </blockquote>
         )}
-      </div>
+      </header>
 
-      {/* Top row: Concept Mastery vs Exam Readiness */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <ScoreRingCard
-          label="Concept Mastery"
-          subtitle="How clearly you proved the core science ideas in your own words."
-          score={result.conceptScore}
-          strokeClassName="stroke-emerald-500 dark:stroke-emerald-400"
-          textClassName="text-emerald-700 dark:text-emerald-300"
-          badgeText={`${passedCount} of ${totalCount} checkpoints`}
-        />
-        <ScoreRingCard
-          label="Exam Readiness"
-          subtitle="How closely your wording matched formal textbook terminology."
-          score={result.examReadinessScore}
-          strokeClassName="stroke-sky-500 dark:stroke-sky-400"
-          textClassName="text-sky-700 dark:text-sky-300"
-          badgeText={
-            strongScienceNeedsVocab
-              ? "Strong Science, Needs Vocabulary"
-              : questionTitle
-          }
-        />
-      </div>
+      {/* Top row: Oversized editorial serif scores split by vertical rule */}
+      <section
+        aria-label="Scores"
+        className="grid border-b border-hairline pb-12 sm:grid-cols-2"
+      >
+        <figure className="pb-8 sm:pb-0 sm:pr-10">
+          <figcaption className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted">
+            Concept Mastery
+          </figcaption>
+          <p className="mt-3 font-serif text-7xl leading-none tracking-tight tabular-nums text-ink sm:text-8xl">
+            {conceptScore}
+            <span className="ml-1 font-serif text-4xl text-ink-muted">%</span>
+          </p>
+          <p className="mt-3 font-mono text-xs text-ink-muted">
+            {passedCount} of {totalCount} atomic checkpoints proven
+          </p>
+        </figure>
 
-      {/* Middle: Slang-to-Exam Bridge */}
-      <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-foreground">
-              Slang-to-Exam Bridge
-            </h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Your everyday intuition translated directly into textbook terms.
-            </p>
-          </div>
-          <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-medium text-muted">
+        <figure className="border-t border-hairline pt-8 sm:border-l sm:border-t-0 sm:pl-10 sm:pt-0">
+          <figcaption className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted">
+            Exam Readiness
+          </figcaption>
+          <p className="mt-3 font-serif text-7xl leading-none tracking-tight tabular-nums text-ink sm:text-8xl">
+            {examScore}
+            <span className="ml-1 font-serif text-4xl text-ink-muted">%</span>
+          </p>
+          <p
+            className={`mt-3 font-mono text-xs ${
+              strongScienceNeedsVocab ? "text-clay" : "text-ink-muted"
+            }`}
+          >
+            {strongScienceNeedsVocab
+              ? "Strong science — focus on textbook vocabulary"
+              : "Formal key-term alignment"}
+          </p>
+        </figure>
+      </section>
+
+      {/* Slang-to-Exam Bridge */}
+      <section
+        aria-labelledby="bridge-heading"
+        className="space-y-6 border-b border-hairline pb-12"
+      >
+        <header className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2
+            id="bridge-heading"
+            className="font-serif text-3xl tracking-tight text-ink sm:text-4xl"
+          >
+            Slang-to-Exam Bridge
+          </h2>
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
             {result.slangToExamBridge.length}{" "}
-            {result.slangToExamBridge.length === 1 ? "bridge" : "bridges"}
+            {result.slangToExamBridge.length === 1 ? "mapping" : "mappings"}
           </span>
-        </div>
+        </header>
 
         {result.slangToExamBridge.length > 0 ? (
-          <div className="mt-4 grid gap-3">
+          <dl className="divide-y divide-hairline border-t border-hairline">
             {result.slangToExamBridge.map((item, idx) => (
-              <div
+              <section
                 key={`${item.studentPhrase}-${item.textbookTerm}-${idx}`}
-                className="rounded-xl border border-border bg-surface-muted/50 p-4"
+                className="grid gap-3 py-5 md:grid-cols-12 md:items-baseline md:gap-6"
               >
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-                  <span className="inline-flex w-fit rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-800 dark:text-amber-200">
+                <dt className="flex flex-wrap items-center gap-3 md:col-span-6">
+                  <em className="text-base text-ink-muted">
                     &ldquo;{item.studentPhrase}&rdquo;
-                  </span>
+                  </em>
                   <ArrowRight
-                    className="h-4 w-4 shrink-0 rotate-90 text-muted sm:rotate-0"
                     aria-hidden="true"
+                    className="h-4 w-4 shrink-0 text-clay"
                   />
-                  <span className="inline-flex w-fit rounded-lg border border-accent/25 bg-accent/10 px-2.5 py-1 text-xs font-semibold text-accent-foreground">
+                  <strong className="font-serif text-2xl font-normal tracking-tight text-ink">
                     {item.textbookTerm}
-                  </span>
-                </div>
-                <p className="mt-2.5 text-xs leading-relaxed text-muted">
+                  </strong>
+                </dt>
+                <dd className="text-sm leading-relaxed text-ink-muted md:col-span-6">
                   {item.whyItMaps}
-                </p>
-              </div>
+                </dd>
+              </section>
             ))}
-          </div>
+          </dl>
         ) : (
-          <p className="mt-4 rounded-xl border border-border bg-surface-muted/40 px-4 py-3 text-xs text-muted">
-            You already used formal terminology throughout — no slang-to-exam
-            translations were needed.
+          <p className="border-t border-hairline pt-5 text-sm text-ink-muted">
+            No informal-to-formal phrase swaps were needed for this response.
           </p>
         )}
-      </div>
+      </section>
 
-      {/* Bottom: Exam-Ready Answer + Listen button + Expandable checklist */}
-      <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-foreground">
-              Exam-Ready Answer
-            </h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Rewritten in crisp textbook English using your own reasoning.
-            </p>
-          </div>
+      {/* Exam-Ready Answer */}
+      <section
+        aria-labelledby="polished-heading"
+        className="space-y-6 border-b border-hairline pb-12"
+      >
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <h2
+            id="polished-heading"
+            className="font-serif text-3xl tracking-tight text-ink sm:text-4xl"
+          >
+            Exam-Ready Answer
+          </h2>
 
           <button
             type="button"
             onClick={handleToggleSpeech}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-              isSpeaking
-                ? "bg-rose-600 text-white hover:bg-rose-500"
-                : "bg-accent text-white hover:brightness-105 dark:text-slate-950"
-            }`}
+            className="inline-flex cursor-pointer items-center gap-2 border-b border-hairline-strong pb-1 font-mono text-xs uppercase tracking-[0.14em] text-ink transition-colors hover:border-clay hover:text-clay focus-visible:outline-none focus-visible:border-clay"
           >
             {isSpeaking ? (
               <>
-                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                Stop
+                <Square className="h-3.5 w-3.5 fill-current text-clay" aria-hidden="true" />
+                <span>Stop audio</span>
               </>
             ) : (
               <>
-                <Volume2 className="h-4 w-4" aria-hidden="true" />
-                Listen
+                <Volume2 className="h-4 w-4 text-clay" aria-hidden="true" />
+                <span>Listen</span>
               </>
             )}
           </button>
-        </div>
+        </header>
 
-        <p className="mt-4 rounded-xl border border-border bg-surface-muted/50 px-4 py-3.5 text-sm leading-relaxed text-foreground">
-          {result.polishedAnswer}
-        </p>
+        <figure className="space-y-3">
+          <blockquote className="border-l-2 border-clay py-1 pl-6 font-serif text-2xl leading-relaxed text-ink sm:text-[1.75rem]">
+            {result.polishedAnswer || "No polished answer available."}
+          </blockquote>
+          <figcaption className="pl-6 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
+            Rewritten in formal exam phrasing from your spoken reasoning
+          </figcaption>
+        </figure>
 
         {speechError && (
-          <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">
+          <p role="alert" className="font-mono text-xs text-clay">
             {speechError}
           </p>
         )}
+      </section>
 
-        <div className="mt-5 border-t border-border pt-4">
+      {/* Concept Checkpoints */}
+      <section aria-labelledby="checkpoints-heading" className="space-y-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <h2
+            id="checkpoints-heading"
+            className="font-serif text-3xl tracking-tight text-ink sm:text-4xl"
+          >
+            Concept Checkpoints
+          </h2>
+
           <button
             type="button"
             onClick={() => setChecklistOpen((prev) => !prev)}
             aria-expanded={checklistOpen}
-            className="flex w-full items-center justify-between rounded-xl px-1 py-1 text-left transition-colors hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex cursor-pointer items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:underline"
           >
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-foreground">
-                Atomic Concept Checklist
-              </span>
-              <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-medium text-muted">
-                {passedCount}/{totalCount} passed
-              </span>
-            </div>
+            <span>
+              {passedCount}/{totalCount} passed ·{" "}
+              {checklistOpen ? "Collapse" : "Expand"}
+            </span>
             <ChevronDown
-              className={`h-4 w-4 text-muted transition-transform duration-200 ${
+              aria-hidden="true"
+              className={`h-3.5 w-3.5 transition-transform duration-200 ${
                 checklistOpen ? "rotate-180" : ""
               }`}
-              aria-hidden="true"
             />
           </button>
+        </header>
 
-          {checklistOpen && (
-            <ul className="mt-3 space-y-2.5">
-              {result.checkpoints.map((cp, idx) => (
-                <li
-                  key={`${cp.concept}-${idx}`}
-                  className={`rounded-xl border p-3.5 ${
-                    cp.passed
-                      ? "border-emerald-500/25 bg-emerald-500/5"
-                      : "border-rose-500/20 bg-rose-500/5"
-                  }`}
-                >
-                  <div className="flex items-start gap-2.5">
-                    {cp.passed ? (
-                      <CheckCircle2
-                        className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <XCircle
-                        className="mt-0.5 h-4 w-4 shrink-0 text-rose-500 dark:text-rose-400"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <p className="text-sm font-medium text-foreground">
-                        {cp.concept}
-                      </p>
-                      {cp.studentQuote && (
-                        <blockquote className="border-l-2 border-border pl-2.5 text-xs italic text-foreground/80">
-                          &ldquo;{cp.studentQuote}&rdquo;
-                        </blockquote>
-                      )}
-                      <p className="text-xs leading-relaxed text-muted">
-                        {cp.reason}
-                      </p>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </section>
+        {checklistOpen && (
+          <ol className="divide-y divide-hairline border-t border-hairline">
+            {result.checkpoints.map((cp, idx) => (
+              <li
+                key={`${cp.concept}-${idx}`}
+                className="grid gap-3 py-5 sm:grid-cols-12 sm:items-start sm:gap-6"
+              >
+                <p className="flex items-center gap-3 font-mono text-xs sm:col-span-2">
+                  <span className="text-ink-muted">
+                    {String(idx + 1).padStart(2, "0")}
+                  </span>
+                  {cp.passed ? (
+                    <span className="inline-flex items-center gap-1 uppercase tracking-[0.12em] text-ink">
+                      <Check className="h-3.5 w-3.5 text-clay" aria-hidden="true" />
+                      Pass
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 uppercase tracking-[0.12em] text-ink-muted">
+                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Miss
+                    </span>
+                  )}
+                </p>
+
+                <article className="space-y-1.5 sm:col-span-10">
+                  <h3 className="text-base font-medium text-ink">
+                    {cp.concept}
+                  </h3>
+                  {cp.studentQuote && (
+                    <p className="text-sm italic text-ink/85">
+                      &ldquo;{cp.studentQuote}&rdquo;
+                    </p>
+                  )}
+                  <p className="text-sm leading-relaxed text-ink-muted">
+                    {cp.reason}
+                  </p>
+                </article>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </article>
   );
 }

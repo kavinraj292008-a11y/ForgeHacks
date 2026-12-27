@@ -68,107 +68,10 @@ export function getQuadrantKey(
   return "needs-support";
 }
 
-export const SEED_SUBMISSIONS: StudentSubmission[] = [
-  {
-    id: "seed-priya",
-    studentName: "Priya K.",
-    questionId: "osmosis",
-    questionTitle: "Osmosis",
-    subject: "Biology",
-    conceptScore: 100,
-    examReadinessScore: 28,
-    detectedStyle: "Tanglish",
-    createdAt: "2026-12-27T09:15:00.000Z",
-    isMock: true,
-  },
-  {
-    id: "seed-rohan",
-    studentName: "Rohan M.",
-    questionId: "newtons-third-law",
-    questionTitle: "Newton's Third Law",
-    subject: "Physics",
-    conceptScore: 75,
-    examReadinessScore: 34,
-    detectedStyle: "Hinglish",
-    createdAt: "2026-12-27T09:42:00.000Z",
-    isMock: true,
-  },
-  {
-    id: "seed-kavya",
-    studentName: "Kavya R.",
-    questionId: "recursion",
-    questionTitle: "Recursion",
-    subject: "Computer Science",
-    conceptScore: 100,
-    examReadinessScore: 42,
-    detectedStyle: "Casual English",
-    createdAt: "2026-12-27T10:05:00.000Z",
-    isMock: true,
-  },
-  {
-    id: "seed-ananya",
-    studentName: "Ananya S.",
-    questionId: "osmosis",
-    questionTitle: "Osmosis",
-    subject: "Biology",
-    conceptScore: 100,
-    examReadinessScore: 91,
-    detectedStyle: "Formal English",
-    createdAt: "2026-12-27T10:20:00.000Z",
-    isMock: true,
-  },
-  {
-    id: "seed-daniel",
-    studentName: "Daniel O.",
-    questionId: "recursion",
-    questionTitle: "Recursion",
-    subject: "Computer Science",
-    conceptScore: 75,
-    examReadinessScore: 84,
-    detectedStyle: "Formal English",
-    createdAt: "2026-12-27T10:48:00.000Z",
-    isMock: true,
-  },
-  {
-    id: "seed-marcus",
-    studentName: "Marcus T.",
-    questionId: "newtons-third-law",
-    questionTitle: "Newton's Third Law",
-    subject: "Physics",
-    conceptScore: 25,
-    examReadinessScore: 82,
-    detectedStyle: "Formal English",
-    createdAt: "2026-12-27T11:10:00.000Z",
-    isMock: true,
-  },
-  {
-    id: "seed-sneha",
-    studentName: "Sneha P.",
-    questionId: "osmosis",
-    questionTitle: "Osmosis",
-    subject: "Biology",
-    conceptScore: 25,
-    examReadinessScore: 68,
-    detectedStyle: "Formal English",
-    createdAt: "2026-12-27T11:32:00.000Z",
-    isMock: true,
-  },
-  {
-    id: "seed-arjun",
-    studentName: "Arjun V.",
-    questionId: "recursion",
-    questionTitle: "Recursion",
-    subject: "Computer Science",
-    conceptScore: 25,
-    examReadinessScore: 24,
-    detectedStyle: "Casual English",
-    createdAt: "2026-12-27T11:55:00.000Z",
-    isMock: true,
-  },
-];
+const EMPTY_SUBMISSIONS: StudentSubmission[] = [];
 
 let cachedRaw: string | null = null;
-let cachedParsed: StudentSubmission[] = SEED_SUBMISSIONS;
+let cachedParsed: StudentSubmission[] = EMPTY_SUBMISSIONS;
 
 function isValidSubmission(item: unknown): item is StudentSubmission {
   if (!item || typeof item !== "object") return false;
@@ -202,21 +105,26 @@ function writeRaw(submissions: StudentSubmission[]) {
   }
 }
 
+export function getEmptySubmissionsSnapshot(): StudentSubmission[] {
+  return EMPTY_SUBMISSIONS;
+}
+
 export function loadSubmissions(): StudentSubmission[] {
   if (typeof window === "undefined") {
-    return SEED_SUBMISSIONS;
+    return EMPTY_SUBMISSIONS;
   }
 
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(SUBMISSIONS_STORAGE_KEY);
   } catch {
-    return SEED_SUBMISSIONS;
+    return EMPTY_SUBMISSIONS;
   }
 
   if (!raw) {
-    writeRaw(SEED_SUBMISSIONS);
-    return cachedParsed;
+    cachedRaw = null;
+    cachedParsed = EMPTY_SUBMISSIONS;
+    return EMPTY_SUBMISSIONS;
   }
 
   if (raw === cachedRaw) {
@@ -225,17 +133,22 @@ export function loadSubmissions(): StudentSubmission[] {
 
   try {
     const parsed = JSON.parse(raw) as unknown;
-    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(isValidSubmission)) {
+    if (Array.isArray(parsed) && parsed.every(isValidSubmission)) {
+      const realOnly = parsed.filter((entry) => !entry.isMock);
+      if (realOnly.length !== parsed.length) {
+        writeRaw(realOnly);
+        return realOnly;
+      }
       cachedRaw = raw;
-      cachedParsed = parsed;
-      return cachedParsed;
+      cachedParsed = realOnly;
+      return realOnly;
     }
   } catch {
-    // Fall through to re-seed corrupted storage.
+    // Fall through to reset malformed storage cleanly.
   }
 
-  writeRaw(SEED_SUBMISSIONS);
-  return cachedParsed;
+  writeRaw(EMPTY_SUBMISSIONS);
+  return EMPTY_SUBMISSIONS;
 }
 
 export function saveSubmission(
@@ -252,8 +165,8 @@ export function saveSubmission(
   return nextSubmission;
 }
 
-export function resetSubmissionsToSeed(): void {
-  writeRaw(SEED_SUBMISSIONS);
+export function clearSubmissions(): void {
+  writeRaw(EMPTY_SUBMISSIONS);
 }
 
 export function subscribeSubmissions(callback: () => void): () => void {

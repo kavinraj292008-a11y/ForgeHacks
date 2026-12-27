@@ -3,46 +3,77 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --surface: #ffffff;
-  --surface-muted: #f1f5f9;
-  --border: #e2e8f0;
-  --muted: #64748b;
-  --accent: #0d9488;
-  --accent-soft: #ccfbf1;
-  --accent-foreground: #0f766e;
+  --canvas: #f5f1e9;
+  --surface: #eae3d5;
+  --ink: #26364a;
+  --ink-muted: rgb(38 54 74 / 0.65);
+  --hairline: rgb(38 54 74 / 0.16);
+  --hairline-strong: rgb(38 54 74 / 0.28);
+  --clay: #e58b70;
+  --clay-soft: rgb(229 139 112 / 0.16);
+  --clay-ink: #f5f1e9;
+  --button-ink: #f5f1e9;
 }
 
 .dark {
-  --background: #0b1120;
-  --foreground: #f1f5f9;
-  --surface: #111827;
-  --surface-muted: #1e293b;
-  --border: #1e293b;
-  --muted: #94a3b8;
-  --accent: #2dd4bf;
-  --accent-soft: #134e4a;
-  --accent-foreground: #5eead4;
+  --canvas: #1b2736;
+  --surface: #26364a;
+  --ink: #f5f1e9;
+  --ink-muted: rgb(245 241 233 / 0.65);
+  --hairline: rgb(245 241 233 / 0.16);
+  --hairline-strong: rgb(245 241 233 / 0.28);
+  --clay: #e58b70;
+  --clay-soft: rgb(229 139 112 / 0.18);
+  --clay-ink: #1b2736;
+  --button-ink: #1b2736;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-canvas: var(--canvas);
   --color-surface: var(--surface);
-  --color-surface-muted: var(--surface-muted);
-  --color-border: var(--border);
-  --color-muted: var(--muted);
-  --color-accent: var(--accent);
-  --color-accent-soft: var(--accent-soft);
-  --color-accent-foreground: var(--accent-foreground);
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-clay: var(--clay);
+  --color-clay-soft: var(--clay-soft);
+  --color-clay-ink: var(--clay-ink);
+  --color-button-ink: var(--button-ink);
+  --font-serif: var(--font-instrument-serif), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
-  transition: background-color 180ms ease, color 180ms ease;
+@keyframes clay-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+}
+
+.animate-clay-pulse {
+  animation: clay-pulse 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  ::selection {
+    background-color: rgb(229 139 112 / 0.3);
+    color: var(--ink);
+  }
 }
